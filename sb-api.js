@@ -808,11 +808,12 @@
       var lid=null;
       if(ex.data){ lid=ex.data.id; var r=await sb.from('listas_precio').update(payload).eq('nombre',nombre); if(r.error) throw r.error; }
       else { payload.nombre=nombre; var r2=await sb.from('listas_precio').insert(payload).select('id').single(); if(r2.error) throw r2.error; lid=(r2.data?r2.data.id:null); _listaId=null; }
-      // Al guardar/crear una lista DERIVADA con %, recalcular sus precios en TODOS
-      // los productos (Minorista × %). Antes el % se guardaba pero los precios
+      // Al guardar/crear una lista DERIVADA con % (incluido 0 = gratis), recalcular
+      // sus precios en TODOS los productos (Minorista × %). Vacío (rel null) = sin
+      // derivación: no se tocan los precios. Antes el % se guardaba pero los precios
       // materializados quedaban viejos y el listado no se actualizaba.
       var recalculadas=0;
-      if(tipo==='derivada' && rel>0 && lid){ try{ var rc=await sb.rpc('recalcular_lista_derivada',{ p_lista_id:lid }); if(!rc.error) recalculadas=Number(rc.data)||0; }catch(e){} }
+      if(tipo==='derivada' && rel!=null && lid){ try{ var rc=await sb.rpc('recalcular_lista_derivada',{ p_lista_id:lid }); if(!rc.error) recalculadas=Number(rc.data)||0; }catch(e){} }
       return {ok:true, recalculadas:recalculadas};
     },
     eliminarLista: async function(p){
