@@ -183,10 +183,10 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script>window.APP_BUILD='2026-11-27.4';</script>
-<script src="sb-api.js?v=2026-11-27.4"></script>
-<script src="auth-guard.js?v=2026-11-27.4"></script>
-<script src="nav.js?v=2026-11-27.4"></script>
+<script>window.APP_BUILD='2026-11-30.1';</script>
+<script src="sb-api.js?v=2026-11-30.1"></script>
+<script src="auth-guard.js?v=2026-11-30.1"></script>
+<script src="nav.js?v=2026-11-30.1"></script>
 <script>
 var sb = window.sbClient;
 var PRODS = {};   // codigo -> {..., precio:{lista:val}}
@@ -605,7 +605,17 @@ async function guardarListCell(i){
   var r=await window.sp('guardarLista',{nombre:l.nombre, tipo:tipo, relacion:rel});
   if(!r.ok){ toast('Error: '+r.error,'error'); return; }
   l.tipo=tipo; l.relacion=Number(rel)||0; LDEF[l.nombre]={tipo:tipo, relacion:l.relacion}; if(tipo==='base') baseName=l.nombre;
-  toast('Lista guardada'); renderListas();
+  // Si es derivada, el backend ya recalculó los precios de todos los productos
+  // (Minorista × %). Lo reflejamos en memoria para que la grilla se actualice al
+  // toque, sin recargar la página.
+  if(tipo==='derivada' && l.relacion>0){
+    Object.keys(PRODS).forEach(function(cod){
+      var pr=PRODS[cod]&&PRODS[cod].precio; var min=pr?Number(pr[baseName]):0;
+      if(min>0){ PRODS[cod].precio[l.nombre]=derivar(min,l.relacion); }
+    });
+  }
+  toast(tipo==='derivada'?('Lista guardada — '+(r.recalculadas||0)+' precios recalculados'):'Lista guardada');
+  renderListas(); render();
 }
 async function crearListaUI(){
   var nom=(document.getElementById('nl-nom').value||'').trim(); if(!nom){ toast('Poné el nombre','error'); return; }
