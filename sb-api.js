@@ -555,13 +555,13 @@
     },
     getComprasConfirmadas: async function(params){
       var m=await sucIdMap(); var sid=params&&params.sucursal?m[params.sucursal]:null;
-      var q=sb.from('compras').select('id,comprobante,total,fecha,usuario_id,editada_por,editada_at,proveedor:proveedores(nombre),detalle:compras_detalle(cantidad,costo_unit,costo,producto:productos(nombre,codigo_interno))').eq('estado','completa');
+      var q=sb.from('compras').select('id,comprobante,total,fecha,forma_pago,pago_monto,usuario_id,editada_por,editada_at,proveedor:proveedores(nombre),detalle:compras_detalle(cantidad,costo_unit,costo,producto:productos(nombre,codigo_interno))').eq('estado','completa');
       if(sid) q=q.eq('sucursal_id',sid);
       if(params&&params.desde) q=q.gte('fecha',desdeAR(params.desde));
       if(params&&params.hasta) q=q.lte('fecha',hastaAR(params.hasta));
       var r=await q.order('fecha',{ascending:false}).limit(500); if(r.error) throw r.error;
       var pmC=await perfilNombres();
-      return {ok:true, compras:(r.data||[]).map(function(c){ return { id:c.id, comprobante:c.comprobante||'', total:Number(c.total)||0, fecha:c.fecha, proveedor:(c.proveedor?c.proveedor.nombre:''), cargadoPor:nombreUsuario(pmC,c.usuario_id), editadaPor:nombreUsuario(pmC,c.editada_por), editadaAt:c.editada_at||null, items:(c.detalle||[]).map(function(d){ return { nombre:(d.producto?(d.producto.nombre||d.producto.codigo_interno):'(s/producto)'), cantidad:Number(d.cantidad)||0, costo_unit:Number(d.costo_unit)||0, costo:Number(d.costo)||0 }; }) }; })};
+      return {ok:true, compras:(r.data||[]).map(function(c){ return { id:c.id, comprobante:c.comprobante||'', total:Number(c.total)||0, fecha:c.fecha, formaPago:c.forma_pago||'', pagoMonto:Number(c.pago_monto)||0, proveedor:(c.proveedor?c.proveedor.nombre:''), cargadoPor:nombreUsuario(pmC,c.usuario_id), editadaPor:nombreUsuario(pmC,c.editada_por), editadaAt:c.editada_at||null, items:(c.detalle||[]).map(function(d){ return { nombre:(d.producto?(d.producto.nombre||d.producto.codigo_interno):'(s/producto)'), cantidad:Number(d.cantidad)||0, costo_unit:Number(d.costo_unit)||0, costo:Number(d.costo)||0 }; }) }; })};
     },
     getCheques: async function(params){
       params=params||{};

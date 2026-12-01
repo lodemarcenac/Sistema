@@ -215,10 +215,10 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script>window.APP_BUILD='2026-11-30.2';</script>
-<script src="sb-api.js?v=2026-11-30.2"></script>
-<script src="auth-guard.js?v=2026-11-30.2"></script>
-<script src="nav.js?v=2026-11-30.2"></script>
+<script>window.APP_BUILD='2026-11-30.3';</script>
+<script src="sb-api.js?v=2026-11-30.3"></script>
+<script src="auth-guard.js?v=2026-11-30.3"></script>
+<script src="nav.js?v=2026-11-30.3"></script>
 <script>
 var sb=window.sbClient;
 var PRODS={}, SUCS=[], PROVS=[], CG=[], FORMAS=['Efectivo','Tarjeta','Virtual','Cuenta Corriente'];
@@ -453,9 +453,10 @@ function renderConfirmadas(){
   document.getElementById('conf-tbody').innerHTML=arr.map(function(c){
     var f=c.fecha?new Date(c.fecha).toLocaleDateString('es-AR',{timeZone:'America/Argentina/Buenos_Aires'}):'';
     var prods=(c.items||[]).map(function(d){ return d.nombre+' — '+fmtCant(d.cantidad)+' — '+fmt$(d.costo); }).join('<br>')||'(sin productos)';
+    var pagoLinea='<div style="margin-top:8px;padding-top:6px;border-top:1px solid var(--line-2);"><b>Forma de pago:</b> '+(c.formaPago||'—')+' · <b>Pagado:</b> '+fmt$(c.pagoMonto||0)+' de '+fmt$(c.total||0)+'</div>';
     return '<tr style="cursor:pointer;" onclick="toggleConf('+c.id+')"><td style="width:18px;color:var(--muted);">▸</td><td>'+f+'</td><td>'+(c.proveedor||'')+'</td><td class="num">'+fmt$(c.total)+'</td><td>'+(c.comprobante||'')+'</td>'+
       '<td style="white-space:nowrap;" onclick="event.stopPropagation();">'+(anul?('<button class="mini-btn" onclick="editarConfirmada('+c.id+')">Editar</button><button class="x-btn" title="Anular" onclick="anularConfirmada('+c.id+')">✕</button>'):'<span class="muted" style="font-size:.72rem;">solo lectura</span>')+'</td></tr>'+
-      '<tr id="cf-'+c.id+'" hidden><td></td><td colspan="5" style="background:var(--surface-2);font-size:var(--fs-sm);color:var(--ink-soft);">'+prods+'</td></tr>';
+      '<tr id="cf-'+c.id+'" hidden><td></td><td colspan="5" style="background:var(--surface-2);font-size:var(--fs-sm);color:var(--ink-soft);">'+prods+pagoLinea+'</td></tr>';
   }).join('') || '<tr><td colspan="6" class="muted">Sin compras confirmadas en el período.</td></tr>';
 }
 function toggleConf(id){ var r=document.getElementById('cf-'+id); if(r) r.hidden=!r.hidden; }
