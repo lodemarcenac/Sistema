@@ -561,6 +561,14 @@
       if(r.error) throw r.error;
       return {ok:true, detalle:(r.data||[]).map(function(d){ return { id:d.id, codigo:(d.producto?d.producto.codigo_interno:''), nombre:(d.producto?d.producto.nombre:''), cantidad:Number(d.cantidad)||0, costo_unit:Number(d.costo_unit)||0, costo:Number(d.costo)||0 }; })};
     },
+    // Cheques de una compra (para precargarlos al editar). Tolera que falte la columna compra_id.
+    getChequesCompra: async function(params){
+      try{
+        var r=await sb.from('cheques').select('id,banco,numero,fecha_pago,monto,estado').eq('compra_id', params.id).order('id');
+        if(r.error) return {ok:true, cheques:[]};
+        return {ok:true, cheques:(r.data||[]).map(function(c){ return { id:c.id, banco:c.banco||'', numero:c.numero||'', fecha:(c.fecha_pago?String(c.fecha_pago).slice(0,10):''), monto:Number(c.monto)||0, estado:c.estado||'emitido' }; })};
+      }catch(e){ return {ok:true, cheques:[]}; }
+    },
     // Detalle de una compra CONFIRMADA a partir de su comprobante (+ proveedor, para
     // desambiguar). Se usa en la cuenta del proveedor para ver qué se compró, igual que
     // "Ver detalle" de una venta en la cuenta corriente del cliente.
@@ -1329,6 +1337,30 @@
         return {ok:true, warn:'No se pudieron guardar los cheques (¿falta correr cheques_schema.sql?): '+rc.error.message};
       }
       return {ok:true};
+    },
+    // Reemplaza los cheques de una compra al editarla: borra los EMITIDOS y crea los nuevos.
+    // Respeta (no toca) los que ya estén cobrados/anulados y avisa. Toma proveedor/sucursal
+    // de la propia compra. Con cheques:[] sirve para limpiar (p.ej. cheque -> efectivo).
+    reemplazarChequesCompra: async function(p){
+      var cid=p.compraId; if(!cid) return {ok:false, error:'Falta la compra'};
+      var cc=await sb.from('compras').select('proveedor_id,sucursal_id').eq('id',cid).maybeSingle();
+      var provId=(cc.data?cc.data.proveedor_id:null), sid=(cc.data?cc.data.sucursal_id:null);
+      var warn='';
+      var ex=await sb.from('cheques').select('id,estado').eq('compra_id',cid);
+      if(ex.error){ // sin columna compra_id: no se puede vincular; se guardan como nuevos
+        return await writers.guardarCheques({ compraId:cid, proveedorId:provId, sucursalId:sid, cheques:p.cheques, concepto:p.concepto });
+      }
+      var existentes=(ex.data||[]);
+      var emitidos=existentes.filter(function(x){ return /emitid/i.test(String(x.estado||'emitido')); });
+      var otros=existentes.filter(function(x){ return !/emitid/i.test(String(x.estado||'emitido')); });
+      if(otros.length){ warn='Se mantuvieron '+otros.length+' cheque(s) ya cobrados/anulados; solo se reemplazaron los emitidos.'; }
+      if(emitidos.length){ var del=await sb.from('cheques').delete().in('id', emitidos.map(function(x){return x.id;})); if(del.error) return {ok:false, error:del.error.message}; }
+      var nuevos=(p.cheques||[]);
+      if(nuevos.length){
+        var chrows=nuevos.map(function(c){ return { proveedor_id:provId, sucursal_id:sid, banco:((c.banco||'').toString().trim()||null), numero:((c.numero||'').toString().trim()||null), fecha_pago:(c.fecha||null), monto:Number(c.monto)||0, estado:'emitido', concepto:(p.concepto||null), compra_id:cid }; });
+        var ins=await sb.from('cheques').insert(chrows); if(ins.error) return {ok:false, error:ins.error.message};
+      }
+      return {ok:true, warn:warn};
     },
     guardarCuentaProveedor: async function(p){
       var m=await sucIdMap(); var payload={ proveedor_id:p.proveedorId, nombre:(p.nombre||null) }; var cid=p.id;

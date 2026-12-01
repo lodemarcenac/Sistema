@@ -104,6 +104,20 @@
           <button class="btn-sec" onclick="salirAEtapa1()">Guardar y salir</button>
         </div>
         <p class="hint muted" id="c-prod-sub"></p>
+        <div class="abm-nueva" id="ce-cab" style="margin:2px 0 12px;padding:10px;background:var(--surface-2);border:1px solid var(--line-2);border-radius:var(--radius-sm);align-items:end;">
+          <div><label>Comprobante</label><input id="ce-comp" placeholder="N° factura / remito"></div>
+          <div><label>Total de la factura $</label><input id="ce-total" type="text" inputmode="decimal" placeholder="0" oninput="fmtMilesInput(this)" onchange="onEditTotal()"></div>
+          <div><label>Forma de pago</label><select id="ce-fp" onchange="onFormaCompraEdit()"></select></div>
+          <div id="ce-caja-wrap" hidden><label>Caja</label><select id="ce-caja"><option>Caja del día</option><option>Caja guardada</option></select></div>
+        </div>
+        <div id="ce-cheques-wrap" hidden class="row-sub" style="margin-bottom:10px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <b style="font-size:var(--fs-sm);">Cheques del pago</b>
+            <button class="btn-sec" type="button" onclick="addChequeRow('ce-cheques-list')">+ Cheque</button>
+          </div>
+          <div id="ce-cheques-list" style="margin-top:8px;"></div>
+          <div class="muted" style="font-size:var(--fs-xs);margin-top:4px;">Banco y fecha de pago son <b>obligatorios</b>. <span id="ce-cheques-sum"></span></div>
+        </div>
         <div class="abm-nueva" style="align-items:end;">
           <div style="grid-column:span 2;"><label>Producto</label><input id="ci-cod" class="prod-ac" autocomplete="off" placeholder="código o nombre" onchange="ciProd(this)"></div>
           <div><label id="ci-cant-lbl">Cantidad</label><input id="ci-cant" type="number" step="0.001"></div>
@@ -129,7 +143,7 @@
           <div><label style="display:block;font-size:var(--fs-xs);color:var(--muted);font-weight:600;margin-bottom:3px;">Hasta</label><input id="cc-hasta" type="date" onchange="cargarConfirmadas()" style="padding:7px 9px;border:1px solid var(--border-inp);border-radius:var(--radius-sm);font-family:inherit;"></div>
           <div style="flex:1;min-width:170px;"><label style="display:block;font-size:var(--fs-xs);color:var(--muted);font-weight:600;margin-bottom:3px;">Buscar</label><input id="cc-buscar" placeholder="Proveedor o comprobante…" oninput="renderConfirmadas()" style="width:100%;padding:7px 9px;border:1px solid var(--border-inp);border-radius:var(--radius-sm);font-family:inherit;"></div>
         </div>
-        <div class="tblwrap"><table class="data compact"><thead><tr><th></th><th>Fecha</th><th>Proveedor</th><th class="num">Monto</th><th>Comprobante</th><th></th></tr></thead><tbody id="conf-tbody"></tbody></table></div>
+        <div class="tblwrap"><table class="data compact"><thead><tr><th></th><th>Fecha</th><th>Proveedor</th><th class="num">Monto</th><th>Comprobante</th><th>Forma de pago</th><th></th></tr></thead><tbody id="conf-tbody"></tbody></table></div>
       </div>
     </div>
 
@@ -215,10 +229,10 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script>window.APP_BUILD='2026-12-01.3';</script>
-<script src="sb-api.js?v=2026-12-01.3"></script>
-<script src="auth-guard.js?v=2026-12-01.3"></script>
-<script src="nav.js?v=2026-12-01.3"></script>
+<script>window.APP_BUILD='2026-12-01.6';</script>
+<script src="sb-api.js?v=2026-12-01.6"></script>
+<script src="auth-guard.js?v=2026-12-01.6"></script>
+<script src="nav.js?v=2026-12-01.6"></script>
 <script>
 var sb=window.sbClient;
 var PRODS={}, SUCS=[], PROVS=[], CG=[], FORMAS=['Efectivo','Tarjeta','Virtual','Cuenta Corriente'];
@@ -287,6 +301,7 @@ function actualizarAvisoLocal(){
 function poblarSelects(){
   var fp=FORMAS.map(function(f){ var lbl=/cuenta\s*corriente/i.test(f)?(f+' (deuda proveedor)'):f; return '<option value="'+String(f).replace(/"/g,'&quot;')+'">'+lbl+'</option>'; }).join('');
   document.getElementById('c-fp').innerHTML=fp; document.getElementById('g-fp').innerHTML=fp;
+  var cefp=document.getElementById('ce-fp'); if(cefp) cefp.innerHTML=fp;
   onFormaCompra(); onFormaGasto();
   renderImput();
   document.getElementById('g-cat').innerHTML='<option value="">(elegir categoría)</option>'+CG.map(function(c){return '<option value="'+c.id+'">'+c.nombre+'</option>';}).join('');
@@ -320,6 +335,35 @@ document.addEventListener('click', function(e){ var p=document.getElementById('a
 var COMPRA_ID=null, COMPRA_TOTAL_FC=0;
 // Forma de pago de la compra: Cuenta corriente => todo a cuenta; otra => pagada (muestra sub-selector de caja si es efectivo).
 function onFormaCompra(){ toggleCaja('c-fp','c-caja-wrap'); toggleChequesUI('c-fp','c-cheques-wrap','c-cheques-list','c-cheques-sum'); }
+function onFormaCompraEdit(){ toggleCaja('ce-fp','ce-caja-wrap'); toggleChequesUI('ce-fp','ce-cheques-wrap','ce-cheques-list','ce-cheques-sum'); }
+// Rellena el listado de cheques del editor con los cheques ya existentes de la compra.
+function fillChequeRows(listId, cheques){
+  var list=document.getElementById(listId); if(!list) return;
+  list.innerHTML='';
+  (cheques||[]).forEach(function(c){
+    addChequeRow(listId); var r=list.lastElementChild; if(!r) return;
+    r.querySelector('.chq-banco').value=c.banco||'';
+    r.querySelector('.chq-num').value=c.numero||'';
+    r.querySelector('.chq-fecha').value=(c.fecha?String(c.fecha).slice(0,10):'');
+    var mt=r.querySelector('.chq-monto'); mt.value=String(c.monto||0); fmtMilesInput(mt);
+  });
+  if(!list.children.length) addChequeRow(listId);
+  sumChequesHint(listId, listId.replace('-list','-sum'));
+}
+// Preselecciona la forma de pago en el panel de edición a partir del valor guardado
+// (si era "Caja del día/guardada" vuelve a Efectivo + la caja correspondiente).
+function setFormaEdit(forma){
+  var fpv=String(forma||''), sel=document.getElementById('ce-fp'); if(!sel) return;
+  if(/caja|efectivo/i.test(fpv)){
+    var ef=(FORMAS.filter(function(f){return /efectivo/i.test(f);})[0]||'Efectivo'); sel.value=ef; onFormaCompraEdit();
+    var gc=document.getElementById('ce-caja'); if(gc) gc.value=(/guard/i.test(fpv)?'Caja guardada':'Caja del día');
+  } else {
+    if(fpv && !Array.prototype.some.call(sel.options,function(o){return o.value===fpv;})){ var o=document.createElement('option'); o.value=fpv; o.textContent=fpv; sel.appendChild(o); }
+    if(fpv) sel.value=fpv; onFormaCompraEdit();
+  }
+}
+// Al cambiar el total de la factura en edición, recalcula la diferencia contra la suma de productos.
+function onEditTotal(){ COMPRA_TOTAL_FC=parseMiles(document.getElementById('ce-total').value)||0; cargarItems(); }
 
 // Solo quien tenga el permiso "Editar costo en compras" (compras.editar_costo) puede cambiar el costo.
 // Si no lo tiene, el campo SE MUESTRA igual (precargado con el último costo guardado) pero de solo lectura.
@@ -358,13 +402,19 @@ async function crearCompraUI(){
   }
   var pnom=(PROVS_LOCAL.find(function(p){return String(p.id)===String(provId);})||{}).nombre||'';
   var titulo=pnom+(document.getElementById('c-comp').value?(' · '+document.getElementById('c-comp').value.trim()):'');
-  entrarEdicion(r.compra_id, totalFC, titulo);
+  entrarEdicion(r.compra_id, totalFC, titulo, {comprobante:comp, forma:forma});
 }
-function entrarEdicion(id, totalFC, titulo){
+function entrarEdicion(id, totalFC, titulo, cab){
   COMPRA_ID=id; COMPRA_TOTAL_FC=Number(totalFC)||0;
   document.getElementById('c-cab').hidden=true; document.getElementById('borr-card').hidden=true;
   document.getElementById('c-prod').hidden=false;
-  document.getElementById('c-prod-sub').textContent=(titulo||'Compra')+' · Total factura: '+fmt$(COMPRA_TOTAL_FC);
+  document.getElementById('c-prod-sub').textContent=(titulo||'Compra');
+  // Cabecera editable: comprobante, total de la factura y forma de pago.
+  document.getElementById('ce-comp').value=(cab&&cab.comprobante)||'';
+  var te=document.getElementById('ce-total'); te.value=String(COMPRA_TOTAL_FC||0); fmtMilesInput(te);
+  setFormaEdit((cab&&cab.forma)||'');
+  // Si la compra se pagó con cheque, precargar sus cheques para poder editarlos.
+  if(esFormaCheque('ce-fp')){ window.sf('getChequesCompra&id='+id).then(function(rc){ if(rc&&rc.ok) fillChequeRows('ce-cheques-list', rc.cheques); }); }
   var cic=document.getElementById('ci-cod'); cic.value=''; delete cic.dataset.cod; document.getElementById('ci-cant').value=''; document.getElementById('ci-cu').value='';
   aplicarPermCosto(); cargarItems();
 }
@@ -396,10 +446,32 @@ async function agregarItemUI(){
 async function quitarItemUI(detalleId){ var r=await window.sp('quitarItemCompra',{ detalle_id:detalleId }); if(!r.ok){ toast('Error: '+r.error,'error'); return; } cargarItems(); }
 async function confirmarCompraUI(){
   if(!COMPRA_ID) return;
+  var comp=document.getElementById('ce-comp').value.trim();
+  if(!comp){ toast('Poné el comprobante (N° de factura o remito)','error'); document.getElementById('ce-comp').focus(); return; }
+  var total=parseMiles(document.getElementById('ce-total').value);
+  var forma=efectivaForma('ce-fp','ce-caja');
+  // Si la forma es cheque, validar los cheques antes de confirmar.
+  var chequesNuevos=[];
+  if(esFormaCheque('ce-fp')){
+    var rcq=readCheques('ce-cheques-list');
+    if(rcq.error){ toast(rcq.error,'error'); return; }
+    if(!rcq.cheques.length){ toast('Cargá al menos un cheque','error'); return; }
+    var sumChq=rcq.cheques.reduce(function(a,c){ return a+(c.monto||0); },0);
+    if(Math.abs(sumChq-total)>=0.5 && !confirm('La suma de los cheques ('+fmt$(sumChq)+') no coincide con el total ('+fmt$(total)+'). ¿Continuar igual?')) return;
+    chequesNuevos=rcq.cheques;
+  }
   if(!confirm('¿Confirmar la compra? Se suma el stock, se actualiza el costo de los productos y se registra la deuda con el proveedor.')) return;
   var idc=COMPRA_ID;
+  // Guardar la cabecera editable (comprobante, total, forma de pago) antes de confirmar.
+  var pago=/cuenta\s*corriente/i.test(forma)?0:total;   // cuenta corriente = queda a deber; otra forma = pagada
+  var re=await window.sp('editarCompra',{ id:idc, comprobante:comp, total:total, pago_monto:pago, forma_pago:forma });
+  if(!re.ok){ toast('Error al guardar la cabecera: '+re.error,'error'); return; }
   var r=await window.sp('confirmarCompra',{ id:idc });
   if(!r.ok){ toast('Error: '+r.error,'error'); return; }
+  // Reemplazar los cheques de la compra (crea los nuevos y limpia los emitidos viejos;
+  // si ya no es cheque, chequesNuevos=[] y solo limpia). Respeta los ya cobrados.
+  var rq=await window.sp('reemplazarChequesCompra',{ compraId:idc, cheques:chequesNuevos, concepto:'Compra'+(comp?(' '+comp):'') });
+  if(rq && rq.warn) toast(rq.warn,'error');
   try{ window.sbClient.functions.invoke('notificar-compra',{ body:{ compra_id:idc } }); }catch(e){}  // aviso por email (no bloquea)
   toast('Compra confirmada — stock, costo y deuda actualizados');
   salirAEtapa1(); var rp=await window.sf('getProductos'); PRODS=(rp.ok?rp.productos:{})||{};
@@ -454,10 +526,10 @@ function renderConfirmadas(){
     var f=c.fecha?new Date(c.fecha).toLocaleDateString('es-AR',{timeZone:'America/Argentina/Buenos_Aires'}):'';
     var prods=(c.items||[]).map(function(d){ return d.nombre+' — '+fmtCant(d.cantidad)+' — '+fmt$(d.costo); }).join('<br>')||'(sin productos)';
     var pagoLinea='<div style="margin-top:8px;padding-top:6px;border-top:1px solid var(--line-2);"><b>Forma de pago:</b> '+(c.formaPago||'—')+' · <b>Pagado:</b> '+fmt$(c.pagoMonto||0)+' de '+fmt$(c.total||0)+'</div>';
-    return '<tr style="cursor:pointer;" onclick="toggleConf('+c.id+')"><td style="width:18px;color:var(--muted);">▸</td><td>'+f+'</td><td>'+(c.proveedor||'')+'</td><td class="num">'+fmt$(c.total)+'</td><td>'+(c.comprobante||'')+'</td>'+
+    return '<tr style="cursor:pointer;" onclick="toggleConf('+c.id+')"><td style="width:18px;color:var(--muted);">▸</td><td>'+f+'</td><td>'+(c.proveedor||'')+'</td><td class="num">'+fmt$(c.total)+'</td><td>'+(c.comprobante||'')+'</td><td>'+(c.formaPago||'—')+'</td>'+
       '<td style="white-space:nowrap;" onclick="event.stopPropagation();">'+(anul?('<button class="mini-btn" onclick="editarConfirmada('+c.id+')">Editar</button><button class="x-btn" title="Anular" onclick="anularConfirmada('+c.id+')">✕</button>'):'<span class="muted" style="font-size:.72rem;">solo lectura</span>')+'</td></tr>'+
-      '<tr id="cf-'+c.id+'" hidden><td></td><td colspan="5" style="background:var(--surface-2);font-size:var(--fs-sm);color:var(--ink-soft);">'+prods+pagoLinea+'</td></tr>';
-  }).join('') || '<tr><td colspan="6" class="muted">Sin compras confirmadas en el período.</td></tr>';
+      '<tr id="cf-'+c.id+'" hidden><td></td><td colspan="6" style="background:var(--surface-2);font-size:var(--fs-sm);color:var(--ink-soft);">'+prods+pagoLinea+'</td></tr>';
+  }).join('') || '<tr><td colspan="7" class="muted">Sin compras confirmadas en el período.</td></tr>';
 }
 function toggleConf(id){ var r=document.getElementById('cf-'+id); if(r) r.hidden=!r.hidden; }
 async function editarConfirmada(id){
@@ -466,7 +538,7 @@ async function editarConfirmada(id){
   var r=await window.sp('reabrirCompra',{ id:id }); if(!r.ok){ toast('Error: '+r.error,'error'); return; }
   var rp=await window.sf('getProductos'); PRODS=(rp.ok?rp.productos:{})||{};
   toast('Compra reabierta — editá y volvé a confirmar');
-  entrarEdicion(id, cc.total||0, (cc.proveedor||'')+(cc.comprobante?(' · '+cc.comprobante):''));
+  entrarEdicion(id, cc.total||0, (cc.proveedor||'')+(cc.comprobante?(' · '+cc.comprobante):''), {comprobante:cc.comprobante||'', forma:cc.formaPago||''});
 }
 async function anularConfirmada(id){
   if(!confirm('¿Anular esta compra? Se revierte el stock y la deuda (el costo no se restaura).')) return;
