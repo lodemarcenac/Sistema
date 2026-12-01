@@ -207,6 +207,22 @@
         </div>
         <div id="hist-preview" style="margin-top:14px;"></div>
       </div>
+
+      <div class="card">
+        <h3>Histórico <b>mensual</b> (por forma de pago)</h3>
+        <p class="hint">Ventas <b>mensuales anteriores al sistema</b>, divididas por forma de pago. Una fila por local y mes. <b>Recargar un mes no lo duplica — lo pisa.</b> El <b>Total</b> se calcula solo (suma de las formas de pago).</p>
+        <div id="histm-resumen" class="hint" style="background:var(--surface-2);border:1px solid var(--line-2);border-radius:var(--radius-sm);padding:10px 12px;">Cargando resumen mensual…</div>
+      </div>
+      <div class="card">
+        <h3>Pegar datos mensuales</h3>
+        <p class="hint">Pegá directo desde Excel. Columnas: <b>Local, Año, Mes, Tarjeta, Efectivo, Virtual, Retiros, Mayorista, Clientes</b> (el Total NO se pega, se calcula). Mes como número <code>1</code>–<code>12</code>; los montos pueden venir con <code>$</code> y puntos de miles.</p>
+        <textarea id="histm-paste" rows="8" style="width:100%;font-family:monospace;font-size:var(--fs-sm);border:1px solid var(--border-inp);border-radius:var(--radius-sm);padding:10px;box-sizing:border-box;" placeholder="Central&#9;2026&#9;10&#9;25461111&#9;9681900&#9;3208794&#9;430640&#9;4447847&#9;1909"></textarea>
+        <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="btn-sec" onclick="previewHistMensual()">Previsualizar</button>
+          <button class="btn" id="histm-btn-cargar" onclick="cargarHistMensual()" disabled>Cargar al sistema</button>
+        </div>
+        <div id="histm-preview" style="margin-top:14px;"></div>
+      </div>
     </div>
   </main>
 </div>
@@ -214,10 +230,10 @@
 <div class="toast-c" id="toast-c"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script>window.APP_BUILD='2026-11-30.3';</script>
-<script src="sb-api.js?v=2026-11-30.3"></script>
-<script src="auth-guard.js?v=2026-11-30.3"></script>
-<script src="nav.js?v=2026-11-30.3"></script>
+<script>window.APP_BUILD='2026-12-01.3';</script>
+<script src="sb-api.js?v=2026-12-01.3"></script>
+<script src="auth-guard.js?v=2026-12-01.3"></script>
+<script src="nav.js?v=2026-12-01.3"></script>
 <script>
 var sb=window.sbClient;
 var FORMAS=[{nombre:'Efectivo',cta:false,facturar:false,cobro:true,pago:true},{nombre:'Tarjeta',cta:false,facturar:false,cobro:true,pago:true},{nombre:'Virtual',cta:false,facturar:false,cobro:true,pago:true},{nombre:'Cuenta Corriente',cta:true,facturar:false,cobro:true,pago:true}];
@@ -268,7 +284,7 @@ function switchSec(name){
   if(name==='gastos') renderGastos();
   if(name==='clover') cargarClover();
   if(name==='prov') cargarCfgProv();
-  if(name==='historico') cargarHistResumen();
+  if(name==='historico'){ cargarHistResumen(); cargarHistMensualResumen(); }
 }
 // ---- PROVEEDORES POR LOCAL ----
 var CFG_PROV=[];
@@ -658,6 +674,9 @@ async function guardarRep(catId, sucId, val){
 
 // ---- HISTÓRICO DE VENTAS ----
 var HIST_RESUMEN=[], HIST_PARSED=[];
+var HISTM_RESUMEN=[], HISTM_PARSED=[];
+var MESNOM=['','Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
+function aaaamm(v){ v=String(v||''); return v.length>=6 ? (MESNOM[parseInt(v.slice(4,6),10)]+' '+v.slice(0,4)) : v; }
 function histNorm(s){ return String(s||'').trim().toLowerCase(); }
 function fechaAR(iso){ if(!iso) return '—'; var p=String(iso).slice(0,10).split('-'); return p.length===3?(p[2]+'/'+p[1]+'/'+p[0]):iso; }
 function fmtPesos(n){ return '$ '+(Number(n)||0).toLocaleString('es-AR'); }
@@ -728,6 +747,61 @@ async function cargarHist(){
   toast(r.cargadas+' días cargados');
   document.getElementById('hist-paste').value=''; document.getElementById('hist-preview').innerHTML=''; HIST_PARSED=[];
   await cargarHistResumen();
+}
+
+// ---------- HISTÓRICO MENSUAL (por forma de pago) ----------
+async function cargarHistMensualResumen(){
+  var el=document.getElementById('histm-resumen'); if(!el) return;
+  var r=await window.sf('getHistoricoMensualResumen');
+  if(!r.ok){ el.innerHTML='<span style="color:var(--bad)">No se pudo leer el resumen: '+r.error+'</span>'; return; }
+  HISTM_RESUMEN=r.resumen||[];
+  if(!HISTM_RESUMEN.length){ el.innerHTML='Todavía no hay histórico mensual cargado. El primer bloque que pegues arranca la serie.'; return; }
+  el.innerHTML='<b>Meses cargados por local:</b><br>'+HISTM_RESUMEN.map(function(x){
+    return '• '+x.sucursal+': <b>'+aaaamm(x.ultimo)+'</b> <span class="muted">('+x.meses+' meses · '+aaaamm(x.primero)+' → '+aaaamm(x.ultimo)+' · '+fmtPesos(x.total)+' · '+(x.clientes||0).toLocaleString('es-AR')+' clientes)</span>';
+  }).join('<br>')+'<br><span class="muted">Recargar un mes ya existente lo pisa, no lo suma.</span>';
+}
+function previewHistMensual(){
+  var txt=document.getElementById('histm-paste').value||'';
+  var lineas=txt.split(/\r?\n/).filter(function(l){return l.trim();});
+  HISTM_PARSED=[]; var errores=[];
+  var localesOK={}; SUCS.filter(function(s){return s.id;}).forEach(function(s){ localesOK[histNorm(s.nombre)]=s.nombre; if(s.sigla) localesOK[histNorm(s.sigla)]=s.nombre; });
+  lineas.forEach(function(ln,i){
+    var sep=ln.indexOf('\t')>=0?'\t':(ln.indexOf(';')>=0?';':',');
+    var c=ln.split(sep).map(function(x){return x.trim();});
+    if(i===0 && /local/i.test(c[0]||'') && /a[nñ]o/i.test(c[1]||'')) return;   // saltar encabezado
+    if(c.length<3){ errores.push('Fila '+(i+1)+': muy pocas columnas'); return; }
+    var locN=localesOK[histNorm(c[0])];
+    var anio=parseInt(String(c[1]).replace(/[^\d]/g,''),10);
+    var mes=parseInt(String(c[2]).replace(/[^\d]/g,''),10);
+    if(!locN){ errores.push('Fila '+(i+1)+': local desconocido "'+c[0]+'"'); return; }
+    if(!(anio>=2000 && anio<=2100)){ errores.push('Fila '+(i+1)+': año inválido "'+c[1]+'"'); return; }
+    if(!(mes>=1 && mes<=12)){ errores.push('Fila '+(i+1)+': mes inválido "'+c[2]+'"'); return; }
+    var tar=parseMontoHist(c[3]), efe=parseMontoHist(c[4]), vir=parseMontoHist(c[5]), ret=parseMontoHist(c[6]), may=parseMontoHist(c[7]);
+    var cli=parseInt(String(c[8]||'0').replace(/[^\d]/g,''))||0;
+    HISTM_PARSED.push({ local:locN, anio:anio, mes:mes, tarjeta:tar, efectivo:efe, virtual:vir, retiros:ret, mayorista:may, clientes:cli, total:(tar+efe+vir+ret+may) });
+  });
+  var cont=document.getElementById('histm-preview'), btn=document.getElementById('histm-btn-cargar');
+  if(errores.length){
+    cont.innerHTML='<div style="color:var(--bad);font-weight:600;">No se pudo leer todo (no se cargó nada):</div><ul style="margin:6px 0 0 18px;color:var(--bad);font-size:var(--fs-sm);">'+errores.slice(0,20).map(function(e){return '<li>'+e+'</li>';}).join('')+'</ul>'+(errores.length>20?'<div class="muted">… y '+(errores.length-20)+' más</div>':'');
+    btn.disabled=true; return;
+  }
+  if(!HISTM_PARSED.length){ cont.innerHTML='<span class="muted">No se detectaron filas.</span>'; btn.disabled=true; return; }
+  var rows=HISTM_PARSED.map(function(r){
+    return '<tr><td>'+r.local+'</td><td>'+MESNOM[r.mes]+' '+r.anio+'</td><td>'+fmtPesos(r.tarjeta)+'</td><td>'+fmtPesos(r.efectivo)+'</td><td>'+fmtPesos(r.virtual)+'</td><td>'+fmtPesos(r.retiros)+'</td><td>'+fmtPesos(r.mayorista)+'</td><td><b>'+fmtPesos(r.total)+'</b></td><td>'+r.clientes+'</td></tr>';
+  }).join('');
+  cont.innerHTML='<div style="font-weight:600;margin-bottom:6px;">Listo para cargar: '+HISTM_PARSED.length+' meses</div>'+
+    '<div class="tblwrap"><table class="cfg"><thead><tr><th>Local</th><th>Mes</th><th>Tarjeta</th><th>Efectivo</th><th>Virtual</th><th>Retiros</th><th>Mayorista</th><th>Total</th><th>Clientes</th></tr></thead><tbody>'+rows+'</tbody></table></div>';
+  btn.disabled=false;
+}
+async function cargarHistMensual(){
+  if(!HISTM_PARSED.length){ toast('Previsualizá primero','error'); return; }
+  var btn=document.getElementById('histm-btn-cargar'); btn.disabled=true; var prev=btn.textContent; btn.textContent='Cargando…';
+  var r=await window.sp('upsertHistoricoMensual',{ filas:HISTM_PARSED });
+  btn.textContent=prev;
+  if(!r.ok){ toast('Error: '+r.error,'error'); btn.disabled=false; return; }
+  toast(r.cargadas+' meses cargados');
+  document.getElementById('histm-paste').value=''; document.getElementById('histm-preview').innerHTML=''; HISTM_PARSED=[];
+  await cargarHistMensualResumen();
 }
 </script>
 </body>

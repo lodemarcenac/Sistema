@@ -89,10 +89,10 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-<script>window.APP_BUILD='2026-11-30.3';</script>
-<script src="sb-api.js?v=2026-11-30.3"></script>
-<script src="auth-guard.js?v=2026-11-30.3"></script>
-<script src="nav.js?v=2026-11-30.3"></script>
+<script>window.APP_BUILD='2026-12-01.3';</script>
+<script src="sb-api.js?v=2026-12-01.3"></script>
+<script src="auth-guard.js?v=2026-12-01.3"></script>
+<script src="nav.js?v=2026-12-01.3"></script>
 <script>
 // ---- Config Supabase (URL + anon key = públicas, van en el cliente) ----
 const SUPABASE_URL = 'https://wnrnnecqauzqvdopyuyr.supabase.co';
@@ -101,13 +101,14 @@ const SUPABASE_ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFz
 const sb = window.sbClient || window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON);
 
 const MESES=['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
+const FORMAS=[['tarjeta','Tarjeta'],['efectivo','Efectivo'],['virtual','Virtual'],['ctacte','Cuenta corriente']]; // [valor, etiqueta]
 const COLORES={2021:'#5B9CF6',2022:'#3DBA6F',2023:'#E8A33D',2024:'#E05252',2025:'#9B6FE0',2026:'#3DC9C9',2027:'#E86FB0',2028:'#6FCF97'};
 const PALETA=['#5B9CF6','#3DBA6F','#E8A33D','#E05252','#9B6FE0','#3DC9C9','#E86FB0','#6FCF97'];
 function colorAnio(y,i){ return COLORES[y]||PALETA[i%PALETA.length]; }
 
-let DATA={};          // { sucursal: { anio: { mes: {monto,clientes} } } }
+let DATA={};          // { sucursal: { anio: { mes: {tarjeta,efectivo,virtual,ctacte,mayorista,clientes} } } }
 let IPC={}, IPC_BASE=0, IPC_BASE_MES='';
-let selLoc=new Set(), selAnio=new Set(), selMes=new Set(), charts=[];
+let selLoc=new Set(), selAnio=new Set(), selMes=new Set(), selFP=new Set(), charts=[];
 
 // ---- LOGIN ----
 document.getElementById('login-form').addEventListener('submit', async (e)=>{
@@ -142,7 +143,7 @@ async function iniciar(){
     (filas||[]).forEach(r=>{
       const suc=r.sucursal||'(sin local)';
       DATA[suc]=DATA[suc]||{}; DATA[suc][r.anio]=DATA[suc][r.anio]||{};
-      DATA[suc][r.anio][r.mes]={monto:Number(r.monto)||0, clientes:Number(r.clientes)||0};
+      DATA[suc][r.anio][r.mes]={tarjeta:Number(r.tarjeta)||0, efectivo:Number(r.efectivo)||0, virtual:Number(r.virtual)||0, ctacte:Number(r.ctacte)||0, mayorista:Number(r.mayorista)||0, clientes:Number(r.clientes)||0};
     });
     // Paso 2: dibujar YA (valores nominales) para no depender de la API de IPC
     initFiltros();
@@ -175,23 +176,26 @@ function aniosGlobales(){ const s=new Set(); Object.values(DATA).forEach(a=>Obje
 function mesesSel(){ return [...selMes].map(Number).sort((a,b)=>a-b); }
 function aniosSel(){ return [...selAnio].map(Number).sort((a,b)=>a-b); }
 
-// Suma los locales elegidos en un agregado { año: { mes: {monto,clientes} } }
+// Monto de un mes = suma de las formas de pago ELEGIDAS.
+function montoDe(c){ let s=0; selFP.forEach(fp=>{ s+=(c[fp]||0); }); return s; }
+// Suma los locales elegidos en un agregado por año/mes con las 4 formas de pago.
 function aggCombinado(){
   const out={};
   Object.keys(DATA).forEach(loc=>{ if(!selLoc.has(loc)) return; const a=DATA[loc];
     Object.keys(a).forEach(y=>{ out[y]=out[y]||{}; Object.keys(a[y]).forEach(m=>{
-      out[y][m]=out[y][m]||{monto:0,clientes:0}; out[y][m].monto+=a[y][m].monto; out[y][m].clientes+=a[y][m].clientes; }); }); });
+      const o=out[y][m]=out[y][m]||{tarjeta:0,efectivo:0,virtual:0,ctacte:0,mayorista:0,clientes:0}; const s=a[y][m];
+      o.tarjeta+=s.tarjeta||0; o.efectivo+=s.efectivo||0; o.virtual+=s.virtual||0; o.ctacte+=s.ctacte||0; o.mayorista+=s.mayorista||0; o.clientes+=s.clientes||0; }); }); });
   return out;
 }
 // Total (ajustado) de un año sobre los MESES elegidos
-function totalAnio(agg,y){ let monto=0,clientes=0; mesesSel().forEach(m=>{ const c=agg[y]&&agg[y][m]; if(c){ monto+=c.monto*factor(Number(y),m); clientes+=c.clientes; } }); return {monto:Math.round(monto),clientes}; }
+function totalAnio(agg,y){ let monto=0,clientes=0,mayorista=0; mesesSel().forEach(m=>{ const c=agg[y]&&agg[y][m]; if(c){ const f=factor(Number(y),m); monto+=montoDe(c)*f; mayorista+=(selFP.has('ctacte')?(c.mayorista||0):0)*f; clientes+=c.clientes; } }); return {monto:Math.round(monto),clientes,mayorista:Math.round(mayorista)}; }
 function pctTxt(a,b){ if(!(b>0)) return '—'; const p=(a-b)/b*100; const col=p>=0?'#2E7D4F':'#c0392b'; const s=p>=0?'▲':'▼'; return '<span style="color:'+col+';font-weight:700">'+s+' '+Math.abs(p).toFixed(1)+'%</span>'; }
 
 // Charts: eje X = meses elegidos; una serie por año elegido; suma de locales elegidos
 function datasetsFiltrado(agg, metric, linea){
   const meses=mesesSel();
   return aniosSel().map((y,i)=>({ label:String(y), backgroundColor:colorAnio(y,i), borderColor:colorAnio(y,i), borderWidth:linea?2:1, fill:false, tension:.3, pointRadius:linea?3:0, spanGaps:true,
-    data: meses.map(m=>{ const c=agg[y]&&agg[y][m]; if(!c) return null; if(metric==='clientes') return c.clientes; const real=c.monto*factor(y,m); if(metric==='ventas') return Math.round(real); if(metric==='ticket') return c.clientes>0?Math.round(real/c.clientes):null; }) }));
+    data: meses.map(m=>{ const c=agg[y]&&agg[y][m]; if(!c) return null; if(metric==='clientes') return c.clientes; const real=montoDe(c)*factor(y,m); if(metric==='ventas') return Math.round(real); if(metric==='ticket'){ const may=(selFP.has('ctacte')?(c.mayorista||0):0); const realSM=(montoDe(c)-may)*factor(y,m); return c.clientes>0?Math.round(realSM/c.clientes):null; } }) }));
 }
 function mk(id,cfg){ const c=new Chart(document.getElementById(id),cfg); charts.push(c); }
 function ejeMonto(){ return {ticks:{callback:v=>'$'+Number(v).toLocaleString('es-AR')}}; }
@@ -206,20 +210,22 @@ function card(id,t){ return '<div class="cardg"><h4>'+t+'</h4><div class="cwrap"
 
 // ---- Filtros (multi-selección) ----
 function chipRow(lbl, items){ // items: [{val,txt,on}]
+  const allOn = items.length>0 && items.every(it=>it.on);
   return '<div class="frow"><span class="lbl">'+lbl+'</span>'+
-    '<span class="chip mini" data-kind="'+lbl+'" data-val="__todos__">Todos</span>'+
-    items.map(it=>'<span class="chip'+(it.on?' active':'')+'" data-kind="'+lbl+'" data-val="'+it.val+'">'+it.txt+'</span>').join('')+'</div>';
+    items.map(it=>'<span class="chip'+(it.on?' active':'')+'" data-kind="'+lbl+'" data-val="'+it.val+'">'+it.txt+'</span>').join('')+
+    '<span class="chip mini" data-kind="'+lbl+'" data-val="__todos__" title="Marcar o desmarcar todos">'+(allOn?'Ninguno':'Todos')+'</span></div>';
 }
 function renderFiltros(){
   const cont=document.getElementById('filtros'); if(!cont) return;
   cont.innerHTML=
     chipRow('Locales', Object.keys(DATA).sort().map(l=>({val:l,txt:l,on:selLoc.has(l)})))+
     chipRow('Años', aniosGlobales().map(y=>({val:String(y),txt:String(y),on:selAnio.has(String(y))})))+
-    chipRow('Meses', MESES.map((m,i)=>({val:String(i+1),txt:m,on:selMes.has(String(i+1))})));
+    chipRow('Meses', MESES.map((m,i)=>({val:String(i+1),txt:m,on:selMes.has(String(i+1))})))+
+    chipRow('Formas de pago', FORMAS.map(f=>({val:f[0],txt:f[1],on:selFP.has(f[0])})));
   cont.querySelectorAll('.chip').forEach(ch=>ch.addEventListener('click',function(){
     const kind=this.getAttribute('data-kind'), val=this.getAttribute('data-val');
-    const set = kind==='Locales'?selLoc : kind==='Años'?selAnio : selMes;
-    const all = kind==='Locales'? Object.keys(DATA) : kind==='Años'? aniosGlobales().map(String) : MESES.map((_,i)=>String(i+1));
+    const set = kind==='Locales'?selLoc : kind==='Años'?selAnio : kind==='Meses'?selMes : selFP;
+    const all = kind==='Locales'? Object.keys(DATA) : kind==='Años'? aniosGlobales().map(String) : kind==='Meses'? MESES.map((_,i)=>String(i+1)) : FORMAS.map(f=>f[0]);
     if(val==='__todos__'){ const full=(set.size===all.length); set.clear(); if(!full) all.forEach(v=>set.add(v)); }
     else { if(set.has(val)) set.delete(val); else set.add(val); }
     render();
@@ -230,20 +236,22 @@ function render(){
   charts.forEach(c=>{try{c.destroy();}catch(e){}}); charts=[];
   renderFiltros();
   const main=document.getElementById('main');
-  if(!selLoc.size || !selAnio.size || !selMes.size){ main.innerHTML='<div class="vacio">Elegí al menos un local, un año y un mes.</div>'; return; }
+  if(!selLoc.size || !selAnio.size || !selMes.size || !selFP.size){ main.innerHTML='<div class="vacio">Elegí al menos un local, un año, un mes y una forma de pago.</div>'; return; }
   const agg=aggCombinado();
   const anios=aniosSel();
-  const nota=IPC_BASE_MES?('Ventas y ticket ajustados por inflación a pesos de '+IPC_BASE_MES+' (IPC INDEC). Suma de los locales elegidos, sobre los meses elegidos.'):'IPC no disponible: valores nominales.';
+  const notaFP = selFP.size<4 ? ' Formas de pago: '+FORMAS.filter(f=>selFP.has(f[0])).map(f=>f[1]).join(', ')+' (los Clientes y el Ticket son sobre el total de tickets del mes, no se dividen por forma de pago).' : '';
+  const nota=(IPC_BASE_MES?('Ventas y ticket ajustados por inflación a pesos de '+IPC_BASE_MES+' (IPC INDEC). Suma de los locales elegidos, sobre los meses elegidos.'):'IPC no disponible: valores nominales.')+notaFP;
   // Tabla comparativa por año (sobre meses + locales elegidos)
   let filas='', prev=null;
-  anios.forEach(y=>{ const t=totalAnio(agg,y); const tk=t.clientes>0?t.monto/t.clientes:0;
+  anios.forEach(y=>{ const t=totalAnio(agg,y); const tk=t.clientes>0?(t.monto-(t.mayorista||0))/t.clientes:0;
     filas+='<tr><td><b>'+y+'</b></td><td>'+fmt$(t.monto)+'</td><td>'+t.clientes.toLocaleString('es-AR')+'</td><td>'+(t.clientes>0?fmt$(tk):'—')+'</td><td>'+(prev?pctTxt(t.monto,prev.monto):'—')+'</td></tr>';
     prev=t;
   });
   const lblMeses = selMes.size<12 ? ('meses: '+mesesSel().map(m=>MESES[m-1]).join(', ')) : 'año completo';
+  const lblFP = selFP.size<4 ? (' · '+FORMAS.filter(f=>selFP.has(f[0])).map(f=>f[1]).join('+')) : '';
   const tabla=
-    '<div class="cardg" style="margin-bottom:16px;"><h4>Comparativo por año · '+lblMeses+'</h4>'+
-    '<div style="overflow-x:auto"><table class="cmp-tabla"><thead><tr><th>Año</th><th>Ventas (ajust.)</th><th>Clientes</th><th>Ticket prom.</th><th>Δ Ventas vs año previo</th></tr></thead><tbody>'+filas+'</tbody></table></div>'+
+    '<div class="cardg" style="margin-bottom:16px;"><h4>Comparativo por año · '+lblMeses+lblFP+'</h4>'+
+    '<div style="overflow-x:auto"><table class="cmp-tabla"><thead><tr><th>Año</th><th>Ventas (ajust.)</th><th>Clientes</th><th>Ticket prom.<br><small style="font-weight:400;text-transform:none;letter-spacing:0">sin mayorista</small></th><th>Δ Ventas vs año previo</th></tr></thead><tbody>'+filas+'</tbody></table></div>'+
     '<div class="cmp-b">Locales sumados: '+[...selLoc].sort().join(', ')+'</div></div>';
   main.innerHTML=
     tabla+
@@ -252,7 +260,7 @@ function render(){
     '<div class="grid3">'+card('v-bar','Barras — por mes')+card('v-line','Líneas — por mes')+'</div>'+
     '<div class="seccion-head sh-clientes">👥 CLIENTES (cantidad de ventas)</div>'+
     '<div class="grid3">'+card('c-bar','Barras — por mes')+card('c-line','Líneas — por mes')+'</div>'+
-    '<div class="seccion-head sh-ticket">🎟 TICKET PROMEDIO (ajustado)</div>'+
+    '<div class="seccion-head sh-ticket">🎟 TICKET PROMEDIO (ajustado, sin mayoristas)</div>'+
     '<div class="grid3">'+card('t-bar','Barras — por mes')+'</div>';
   chartMes('v-bar',agg,'ventas',true,false); chartMes('v-line',agg,'ventas',true,true);
   chartMes('c-bar',agg,'clientes',false,false); chartMes('c-line',agg,'clientes',false,true);
@@ -262,6 +270,7 @@ function initFiltros(){
   selLoc=new Set(Object.keys(DATA));
   selAnio=new Set(aniosGlobales().map(String));
   selMes=new Set(MESES.map((_,i)=>String(i+1)));
+  selFP=new Set(FORMAS.map(f=>f[0]));
 }
 </script>
 </body>

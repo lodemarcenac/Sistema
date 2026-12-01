@@ -510,6 +510,29 @@
       return {ok:true, resumen:(r.data||[]).map(function(x){ return { sucursalId:x.sucursal_id, sucursal:x.sucursal, ultimo:x.ultimo_dia, primero:x.primer_dia, dias:Number(x.dias)||0, total:Number(x.total)||0 }; })};
     },
 
+    // --- HISTÓRICO MENSUAL (pre-sistema, dividido por forma de pago) ---
+    // Resumen por local: primer/último mes (AAAAMM), cantidad de meses, total y clientes.
+    getHistoricoMensualResumen: async function(){
+      var r=await sb.from('v_historico_mensual_resumen').select('sucursal_id,sucursal,primer_mes,ultimo_mes,meses,total,clientes').order('sucursal');
+      if(r.error) throw r.error;
+      return {ok:true, resumen:(r.data||[]).map(function(x){ return { sucursalId:x.sucursal_id, sucursal:x.sucursal, primero:Number(x.primer_mes)||0, ultimo:Number(x.ultimo_mes)||0, meses:Number(x.meses)||0, total:Number(x.total)||0, clientes:Number(x.clientes)||0 }; })};
+    },
+    // Detalle: filas por local+año+mes con las 5 formas de pago, clientes y total.
+    // Params opcionales: { anio, sucursalId } para filtrar.
+    getHistoricoMensual: async function(p){
+      p=p||{};
+      var q=sb.from('ventas_historico_mensual').select('sucursal_id,anio,mes,tarjeta,efectivo,virtual,retiros,mayorista,clientes,total').order('anio').order('mes');
+      if(p.anio) q=q.eq('anio', parseInt(p.anio));
+      if(p.sucursalId) q=q.eq('sucursal_id', parseInt(p.sucursalId));
+      var r=await q; if(r.error) throw r.error;
+      var map=await sucNameMap();
+      return {ok:true, filas:(r.data||[]).map(function(x){ return {
+        sucursalId:x.sucursal_id, local:(map[x.sucursal_id]||''), anio:Number(x.anio), mes:Number(x.mes),
+        tarjeta:Number(x.tarjeta)||0, efectivo:Number(x.efectivo)||0, virtual:Number(x.virtual)||0,
+        retiros:Number(x.retiros)||0, mayorista:Number(x.mayorista)||0, clientes:Number(x.clientes)||0, total:Number(x.total)||0
+      }; })};
+    },
+
     // --- CLOVER (conciliación) ---
     // Estado de las cuentas (SIN el token: se lee de la vista clover_cuentas_estado).
     getCloverCuentas: async function(){
@@ -587,6 +610,8 @@
   async function catIdMap(){ if(_catId) return _catId; var r=await sb.from('categorias').select('id,nombre'); _catId={}; (r.data||[]).forEach(function(c){ _catId[c.nombre]=c.id; }); return _catId; }
   var _sucId=null;
   async function sucIdMap(){ if(_sucId) return _sucId; var r=await sb.from('sucursales').select('id,nombre,sigla'); _sucId={}; (r.data||[]).forEach(function(s){ _sucId[s.nombre]=s.id; if(s.sigla) _sucId[s.sigla]=s.id; }); return _sucId; }
+  var _sucName=null;
+  async function sucNameMap(){ if(_sucName) return _sucName; var r=await sb.from('sucursales').select('id,nombre'); _sucName={}; (r.data||[]).forEach(function(s){ _sucName[s.id]=s.nombre; }); return _sucName; }
   // Mapa local_id -> grupo_id (al que pertenece el local). Si el local no tiene grupo,
   // se trata como grupo propio ('L'+id) para no fusionarlo por error con otros.
   var _grpMap=null;
@@ -1495,6 +1520,27 @@
       });
       if(errores.length) throw new Error(errores.join(' | '));
       var r=await sb.from('ventas_historico_diario').upsert(rows, { onConflict:'sucursal_id,fecha' });
+      if(r.error) throw r.error;
+      return {ok:true, cargadas:rows.length};
+    },
+
+    // --- HISTÓRICO DE VENTAS MENSUAL (dividido por forma de pago) ---
+    // Upsert por (sucursal_id, anio, mes): recargar un mes lo PISA, nunca duplica.
+    // Espera { filas:[{local, anio, mes, tarjeta, efectivo, virtual, retiros, mayorista, clientes}] }.
+    // El TOTAL se calcula solo (suma de las 5 formas de pago).
+    upsertHistoricoMensual: async function(p){
+      var filas=(p&&p.filas)||[]; if(!filas.length) throw new Error('No hay filas para cargar');
+      var m=await sucIdMap(); var rows=[], errores=[];
+      filas.forEach(function(f,idx){
+        var sid=m[f.local]||m[String(f.local||'').trim()];
+        if(!sid){ errores.push('Fila '+(idx+1)+': local desconocido "'+f.local+'"'); return; }
+        var anio=parseInt(f.anio), mes=parseInt(f.mes);
+        if(!(anio>=2000) || !(mes>=1 && mes<=12)){ errores.push('Fila '+(idx+1)+': año/mes inválido'); return; }
+        var tar=Number(f.tarjeta)||0, efe=Number(f.efectivo)||0, vir=Number(f.virtual)||0, ret=Number(f.retiros)||0, may=Number(f.mayorista)||0;
+        rows.push({ sucursal_id:sid, anio:anio, mes:mes, tarjeta:tar, efectivo:efe, virtual:vir, retiros:ret, mayorista:may, clientes:parseInt(f.clientes)||0, total:(tar+efe+vir+ret+may), origen:'carga-manual' });
+      });
+      if(errores.length) throw new Error(errores.join(' | '));
+      var r=await sb.from('ventas_historico_mensual').upsert(rows, { onConflict:'sucursal_id,anio,mes' });
       if(r.error) throw r.error;
       return {ok:true, cargadas:rows.length};
     }
