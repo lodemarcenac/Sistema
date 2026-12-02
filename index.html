@@ -89,10 +89,10 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-<script>window.APP_BUILD='2026-12-01.6';</script>
-<script src="sb-api.js?v=2026-12-01.6"></script>
-<script src="auth-guard.js?v=2026-12-01.6"></script>
-<script src="nav.js?v=2026-12-01.6"></script>
+<script>window.APP_BUILD='2026-12-02.1';</script>
+<script src="sb-api.js?v=2026-12-02.1"></script>
+<script src="auth-guard.js?v=2026-12-02.1"></script>
+<script src="nav.js?v=2026-12-02.1"></script>
 <script>
 // ---- Config Supabase (URL + anon key = públicas, van en el cliente) ----
 const SUPABASE_URL = 'https://wnrnnecqauzqvdopyuyr.supabase.co';
@@ -211,9 +211,11 @@ function card(id,t){ return '<div class="cardg"><h4>'+t+'</h4><div class="cwrap"
 // ---- Filtros (multi-selección) ----
 function chipRow(lbl, items){ // items: [{val,txt,on}]
   const allOn = items.length>0 && items.every(it=>it.on);
+  const noneOn = items.every(it=>!it.on);
   return '<div class="frow"><span class="lbl">'+lbl+'</span>'+
     items.map(it=>'<span class="chip'+(it.on?' active':'')+'" data-kind="'+lbl+'" data-val="'+it.val+'">'+it.txt+'</span>').join('')+
-    '<span class="chip mini" data-kind="'+lbl+'" data-val="__todos__" title="Marcar o desmarcar todos">'+(allOn?'Ninguno':'Todos')+'</span></div>';
+    '<span class="chip mini'+(allOn?' active':'')+'" data-kind="'+lbl+'" data-val="__todos__" title="Marcar todos">Todos</span>'+
+    '<span class="chip mini'+(noneOn?' active':'')+'" data-kind="'+lbl+'" data-val="__ninguno__" title="Desmarcar todos">Ninguno</span></div>';
 }
 function renderFiltros(){
   const cont=document.getElementById('filtros'); if(!cont) return;
@@ -226,7 +228,8 @@ function renderFiltros(){
     const kind=this.getAttribute('data-kind'), val=this.getAttribute('data-val');
     const set = kind==='Locales'?selLoc : kind==='Años'?selAnio : kind==='Meses'?selMes : selFP;
     const all = kind==='Locales'? Object.keys(DATA) : kind==='Años'? aniosGlobales().map(String) : kind==='Meses'? MESES.map((_,i)=>String(i+1)) : FORMAS.map(f=>f[0]);
-    if(val==='__todos__'){ const full=(set.size===all.length); set.clear(); if(!full) all.forEach(v=>set.add(v)); }
+    if(val==='__todos__'){ set.clear(); all.forEach(v=>set.add(v)); }
+    else if(val==='__ninguno__'){ set.clear(); }
     else { if(set.has(val)) set.delete(val); else set.add(val); }
     render();
   }));
