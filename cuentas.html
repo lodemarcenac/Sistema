@@ -111,8 +111,8 @@
           <div style="display:flex;align-items:center;gap:10px;"><span class="muted" id="chq-total"></span><button class="btn-sec" onclick="exportarCheques()">📥 Exportar Excel</button></div>
         </div>
         <div class="abm-nueva" style="margin-top:8px;">
-          <div><label>Desde</label><input id="chq-desde" type="date" onchange="cargarCheques()"></div>
-          <div><label>Hasta</label><input id="chq-hasta" type="date" onchange="cargarCheques()"></div>
+          <div><label>Pago desde</label><input id="chq-desde" type="date" onchange="cargarCheques()"></div>
+          <div><label>Pago hasta</label><input id="chq-hasta" type="date" onchange="cargarCheques()"></div>
           <div><label>Alcance</label><select id="chq-alcance" onchange="cargarCheques()"><option value="local">Este local</option><option value="todos">Todos los locales</option></select></div>
           <div><label>Ver</label><select id="chq-ver" onchange="pintarCheques()"><option value="pend">Pendientes</option><option value="deb">Debitados</option><option value="todos">Todos</option></select></div>
           <div><label>Buscar</label><input id="chq-buscar" placeholder="Banco, proveedor o N°…" oninput="pintarCheques()"></div>
@@ -160,10 +160,10 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
-<script>window.APP_BUILD='2026-12-02.1';</script>
-<script src="sb-api.js?v=2026-12-02.1"></script>
-<script src="auth-guard.js?v=2026-12-02.1"></script>
-<script src="nav.js?v=2026-12-02.1"></script>
+<script>window.APP_BUILD='2026-12-03.1';</script>
+<script src="sb-api.js?v=2026-12-03.1"></script>
+<script src="auth-guard.js?v=2026-12-03.1"></script>
+<script src="nav.js?v=2026-12-03.1"></script>
 <script src="pdf-export.js?v=2026-10-22.2"></script>
 <script>
 var sb=window.sbClient;
@@ -613,8 +613,8 @@ function exportarCheques(){
   var fl=flujoPorFecha(arr.filter(chqPendiente)); var flu=[['Fecha de pago','Cheques','A pagar ese día','Acumulado']];
   fl.forEach(function(f){ flu.push([f.fecha==='(sin fecha)'?'(sin fecha)':fechaCorta(f.fecha), f.n, Math.round(f.total), Math.round(f.acum)]); });
   var wb=XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(flu), 'Flujo por fecha');
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(det), 'Cheques');
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(flu), 'Flujo por fecha');
   var hoy=new Date().toLocaleDateString('en-CA');
   XLSX.writeFile(wb, 'cheques_'+hoy+'.xlsx');
 }

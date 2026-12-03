@@ -47,6 +47,12 @@
   .ov{position:fixed;inset:0;background:rgba(15,25,45,.45);display:flex;align-items:center;justify-content:center;z-index:250;padding:16px;}
   .ov .box{background:#fff;border-radius:14px;padding:22px;max-width:460px;width:100%;box-shadow:var(--shadow-pop);}
   .ov h3{font-size:var(--fs-xl);margin-bottom:10px;}
+  /* Mayorista fijada a mano (manual): borde ámbar + etiqueta */
+  .cell.manual{border-color:#e0a800 !important;background:#fff8e6;box-shadow:inset 0 0 0 1px #e0a800;}
+  .mtag{display:inline-block;margin-left:4px;font-size:.62rem;font-weight:700;color:#8a6d00;background:#ffe9a8;border-radius:4px;padding:1px 4px;vertical-align:middle;cursor:help;}
+  .rev-btn{margin-left:4px;font-size:.7rem;line-height:1;border:1px solid var(--line-2,#d9dee8);background:#fff;border-radius:5px;padding:2px 5px;cursor:pointer;vertical-align:middle;}
+  .rev-btn:hover{background:var(--brand-soft,#eef3ff);}
+  .celmay{white-space:nowrap;}
 </style>
 </head>
 <body>
@@ -111,7 +117,7 @@
       <input id="q" placeholder="Buscar por código o nombre..." oninput="render()">
       <select id="fCat" onchange="render()" title="Filtrar por categoría"><option value="">Todas las categorías</option></select>
       <label><input type="checkbox" id="soloAct" onchange="render()"> Solo activos</label>
-      <label title="Permite editar a mano las listas derivadas (Mayorista/Colaborador). Normalmente se calculan solas desde Minorista."><input type="checkbox" id="unlockDeriv" onchange="render()"> <span id="lockIco">🔒</span> Editar derivadas (admin)</label>
+      <label title="Permite editar a mano las listas derivadas (Mayorista/Colaborador). Normalmente se calculan solas desde Minorista. Requiere clave de supervisor."><input type="checkbox" id="unlockDeriv" onchange="toggleUnlock(this)"> <span id="lockIco">🔒</span> Editar derivadas (admin)</label>
       <button class="mini-btn" type="button" onclick="exportarProductos()" style="margin-left:auto;" title="Baja un Excel con todos los productos: datos, costo, precios por lista y stock por sucursal.">⬇️ Exportar a Excel</button>
     </div>
     <div class="resumen" id="resumen"></div>
@@ -179,14 +185,27 @@
   <div class="acts" style="margin-top:14px;text-align:right;"><button class="btn" onclick="document.getElementById('ov-ayuda').hidden=true">Entendido</button></div>
 </div></div>
 
+<div class="ov" id="ov-clave" hidden><div class="box">
+  <h3>🔑 Clave de supervisor</h3>
+  <p style="font-size:.9rem;line-height:1.5;margin-bottom:12px;">Para editar a mano las listas derivadas (Mayorista/Colaborador) necesitás la clave de supervisor.</p>
+  <form id="clave-form" autocomplete="off">
+    <input type="password" id="clave-inp" placeholder="Clave" autocomplete="off" style="width:100%;padding:9px 11px;border:1px solid var(--border-inp);border-radius:var(--radius-sm);font-family:inherit;font-size:var(--fs-md);">
+    <div class="err" id="clave-err" style="color:var(--danger,#c0392b);font-size:.85rem;min-height:1.1em;margin-top:6px;"></div>
+    <div class="acts" style="margin-top:12px;text-align:right;display:flex;gap:8px;justify-content:flex-end;">
+      <button type="button" class="mini-btn" onclick="cerrarClave(false)">Cancelar</button>
+      <button type="submit" class="btn" id="clave-ok">Confirmar</button>
+    </div>
+  </form>
+</div></div>
+
 <div class="toast-c" id="toast-c"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script>window.APP_BUILD='2026-12-02.1';</script>
-<script src="sb-api.js?v=2026-12-02.1"></script>
-<script src="auth-guard.js?v=2026-12-02.1"></script>
-<script src="nav.js?v=2026-12-02.1"></script>
+<script>window.APP_BUILD='2026-12-03.1';</script>
+<script src="sb-api.js?v=2026-12-03.1"></script>
+<script src="auth-guard.js?v=2026-12-03.1"></script>
+<script src="nav.js?v=2026-12-03.1"></script>
 <script>
 var sb = window.sbClient;
 var PRODS = {};   // codigo -> {..., precio:{lista:val}}
@@ -196,6 +215,47 @@ var baseName = 'Minorista';
 var CATS = [], LISTAS_FULL = [], MARG = {}, SUCSNOM = [], FORMASPAGO = [];
 function unlockDeriv(){ var e=document.getElementById('unlockDeriv'); return e && e.checked; }
 function derivar(min, rel){ return Math.ceil((Number(min)*Number(rel)/100)/10)*10; }
+function esDerivada(l){ var d=LDEF[l]; return d && d.tipo==='derivada'; }
+function esManual(cod,l){ var p=PRODS[cod]; return !!(p && p.manual && p.manual[l]); }
+
+// ---- Clave de supervisor para editar derivadas ----
+var DERIV_OK=false;         // la clave ya fue verificada en esta sesión
+var _clavePromise=null;     // resolver del modal de clave
+function pedirClaveSupervisor(){
+  return new Promise(function(resolve){
+    _clavePromise=resolve;
+    var err=document.getElementById('clave-err'); if(err) err.textContent='';
+    var inp=document.getElementById('clave-inp'); if(inp) inp.value='';
+    document.getElementById('ov-clave').hidden=false;
+    if(inp) setTimeout(function(){ inp.focus(); }, 30);
+  });
+}
+function cerrarClave(ok){ document.getElementById('ov-clave').hidden=true; var r=_clavePromise; _clavePromise=null; if(r) r(!!ok); }
+async function toggleUnlock(cb){
+  if(!cb.checked){ render(); return; }           // desbloquear no pide clave
+  if(DERIV_OK){ render(); return; }              // ya autorizado en esta sesión
+  cb.checked=false;                              // hasta verificar, queda bloqueado
+  var ok=await pedirClaveSupervisor();
+  if(ok){ DERIV_OK=true; cb.checked=true; }
+  render();
+}
+// submit del form de clave
+document.addEventListener('DOMContentLoaded', function(){
+  var f=document.getElementById('clave-form');
+  if(f) f.addEventListener('submit', async function(e){
+    e.preventDefault();
+    var btn=document.getElementById('clave-ok'), err=document.getElementById('clave-err');
+    var clave=(document.getElementById('clave-inp')||{}).value||'';
+    if(!clave){ if(err) err.textContent='Escribí la clave.'; return; }
+    btn.disabled=true; btn.textContent='Verificando…';
+    var r=await window.sp('verificarClaveAutorizacion',{clave:clave});
+    btn.disabled=false; btn.textContent='Confirmar';
+    if(r && r.sinRpc){ if(err) err.textContent='Falta correr mayorista_editable.sql en Supabase.'; return; }
+    if(!r || !r.ok){ if(err) err.textContent='No se pudo verificar. Probá de nuevo.'; return; }
+    if(!r.valido){ if(err) err.textContent='Clave incorrecta (o no hay clave configurada en Configuración).'; return; }
+    cerrarClave(true);
+  });
+});
 
 function fmt$(n){ return (n==null||n==='')?'':'$'+Math.round(Number(n)).toLocaleString('es-AR'); }
 
@@ -408,10 +468,30 @@ function parseImport(text){
 async function editarPrecio(cod,lista,val){
   if(sinPermiso('productos.editar_precio','No tenés permiso para editar precios')) return;
   if(val===''){ toast('Poné un precio (0 no borra)','error'); return; }
-  var r=await window.sp('setPrecioProducto',{codigo:cod,lista:lista,precio:val});
+  // Editar una lista DERIVADA la fija a mano (manual): deja de seguir al Minorista
+  // hasta que se la "vuelva a automático". Requiere el candado (clave) abierto.
+  var deriv=esDerivada(lista);
+  if(deriv && !DERIV_OK){ toast('Desbloqueá "Editar derivadas" con la clave para fijar la '+lista,'error'); render(); return; }
+  var payload={codigo:cod,lista:lista,precio:val};
+  if(deriv) payload.manual=true;
+  var r=await window.sp('setPrecioProducto',payload);
   if(!r.ok){ toast('Error: '+r.error,'error'); return; }
-  if(PRODS[cod]){ PRODS[cod].precio=PRODS[cod].precio||{}; PRODS[cod].precio[lista]=Number(val); }
-  toast('Precio '+lista+' actualizado');
+  if(PRODS[cod]){ PRODS[cod].precio=PRODS[cod].precio||{}; PRODS[cod].precio[lista]=Number(val); if(deriv){ PRODS[cod].manual=PRODS[cod].manual||{}; PRODS[cod].manual[lista]=true; } }
+  toast(deriv?('Precio '+lista+' fijado a mano'):('Precio '+lista+' actualizado'));
+  if(deriv) render();
+}
+// Vuelve una lista derivada a AUTOMÁTICO para un producto: re-sincroniza al valor
+// derivado desde el Minorista actual y saca la marca manual (vuelve a seguirlo).
+async function volverAuto(cod,lista){
+  if(sinPermiso('productos.editar_precio','No tenés permiso para editar precios')) return;
+  if(!DERIV_OK){ toast('Desbloqueá "Editar derivadas" con la clave','error'); return; }
+  var p=PRODS[cod]||{}; var d=LDEF[lista]||{}; var min=Number((p.precio||{})[baseName]);
+  var nuevo=(min>0 && Number(d.relacion)>0) ? derivar(min,d.relacion) : 0;
+  var r=await window.sp('setPrecioProducto',{codigo:cod,lista:lista,precio:nuevo,manual:false});
+  if(!r.ok){ toast('Error: '+r.error,'error'); return; }
+  if(PRODS[cod]){ PRODS[cod].precio=PRODS[cod].precio||{}; PRODS[cod].precio[lista]=Number(nuevo); if(PRODS[cod].manual) delete PRODS[cod].manual[lista]; }
+  toast(lista+' volvió a automático');
+  render();
 }
 // Editar Minorista (base): guarda y RECALCULA todas las derivadas.
 async function editarMinorista(cod,val){
@@ -421,15 +501,17 @@ async function editarMinorista(cod,val){
   var r=await window.sp('setPrecioProducto',{codigo:cod,lista:baseName,precio:min});
   if(!r.ok){ toast('Error: '+r.error,'error'); return; }
   PRODS[cod]=PRODS[cod]||{}; PRODS[cod].precio=PRODS[cod].precio||{}; PRODS[cod].precio[baseName]=min;
+  var fijas=0;
   for(var k=0;k<LISTAS.length;k++){
     var l=LISTAS[k], d=LDEF[l];
     if(d && d.tipo==='derivada' && d.relacion>0){
+      if(esManual(cod,l)){ fijas++; continue; }   // manual: no se pisa
       var pv=derivar(min,d.relacion);
       var rr=await window.sp('setPrecioProducto',{codigo:cod,lista:l,precio:pv});
       if(rr.ok) PRODS[cod].precio[l]=pv;
     }
   }
-  toast('Minorista y derivadas actualizadas'); render();
+  toast(fijas?('Minorista actualizado ('+fijas+' derivada'+(fijas>1?'s':'')+' fija'+(fijas>1?'s':'')+' a mano, sin tocar)'):'Minorista y derivadas actualizadas'); render();
 }
 function recalcAlta(){
   var minEl=document.getElementById('a-precio-'+baseName); if(!minEl) return;
@@ -698,9 +780,17 @@ function render(){
       LISTAS.map(function(l){
         var lq=l.replace(/'/g,"\\'"); var def=LDEF[l]||{tipo:'especial'};
         var val=(((p.precio||{})[l]==null)?'':p.precio[l]);
-        var esBase=(def.tipo==='base'), esDeriv=(def.tipo==='derivada'), ro=(esDeriv && !unlockDeriv());
+        var esBase=(def.tipo==='base'), esDeriv=(def.tipo==='derivada'), unlocked=unlockDeriv(), ro=(esDeriv && !unlocked);
+        var man=(esDeriv && esManual(cod,l));
         var handler = esBase ? ('editarMinorista(\''+cod+'\',this.value)') : ('editarPrecio(\''+cod+'\',\''+lq+'\',this.value)');
-        return '<td class="num"><input class="cell'+(ro?' ro':'')+'" type="number" step="0.01" value="'+val+'" '+(ro?'readonly title="Derivada: se calcula desde Minorista"':('onchange="'+handler+'"'))+'></td>';
+        if(esDeriv){
+          var titMan = man ? 'Fijada a mano: no sigue al Minorista' : 'Derivada: se calcula desde Minorista';
+          var extra='';
+          if(man && unlocked) extra=' <button type="button" class="rev-btn" title="Volver a automático (seguir Minorista)" onclick="volverAuto(\''+cod+'\',\''+lq+'\')">↩ auto</button>';
+          else if(man) extra=' <span class="mtag" title="Fijada a mano (no sigue al Minorista)">fija</span>';
+          return '<td class="num celmay"><input class="cell'+(man?' manual':'')+(ro?' ro':'')+'" type="number" step="0.01" value="'+val+'" title="'+titMan+'" '+(ro?'readonly':('onchange="'+handler+'"'))+'>'+extra+'</td>';
+        }
+        return '<td class="num"><input class="cell" type="number" step="0.01" value="'+val+'" '+('onchange="'+handler+'"')+'></td>';
       }).join('')+
       '<td class="acc-col">'+(p.activo===false?'Inactivo':'Activo')+
         '<button class="mini-btn" onclick="toggleActivo(\''+cod+'\')">'+(p.activo===false?'Reactivar':'Baja')+'</button>'+

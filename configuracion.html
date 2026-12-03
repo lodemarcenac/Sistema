@@ -81,6 +81,12 @@
         <div class="abm-nueva"><div><label>Email administrador</label><input id="cfg-email-admin" type="email" placeholder="correo@ejemplo.com"></div></div>
         <div style="margin-top:12px;"><button class="btn" onclick="guardarEmailAdmin()">Guardar email</button></div>
       </div>
+      <div class="card">
+        <h3>🔑 Clave de supervisor</h3>
+        <p class="hint">Clave única para autorizar acciones sensibles (hoy: <b>editar a mano las listas derivadas</b> como Mayorista en Productos). Dejá el campo vacío y guardá para <b>quitarla</b>.</p>
+        <div class="abm-nueva"><div><label>Clave <span id="cfg-clave-estado" class="hint" style="font-weight:600;"></span></label><input id="cfg-clave-autoriz" type="password" autocomplete="new-password" placeholder="Nueva clave (se guarda tal cual)"></div></div>
+        <div style="margin-top:12px;"><button class="btn" onclick="guardarClaveAutoriz()">Guardar clave</button></div>
+      </div>
     </div>
 
     <!-- LOCALES -->
@@ -230,10 +236,10 @@
 <div class="toast-c" id="toast-c"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script>window.APP_BUILD='2026-12-02.1';</script>
-<script src="sb-api.js?v=2026-12-02.1"></script>
-<script src="auth-guard.js?v=2026-12-02.1"></script>
-<script src="nav.js?v=2026-12-02.1"></script>
+<script>window.APP_BUILD='2026-12-03.1';</script>
+<script src="sb-api.js?v=2026-12-03.1"></script>
+<script src="auth-guard.js?v=2026-12-03.1"></script>
+<script src="nav.js?v=2026-12-03.1"></script>
 <script>
 var sb=window.sbClient;
 var FORMAS=[{nombre:'Efectivo',cta:false,facturar:false,cobro:true,pago:true},{nombre:'Tarjeta',cta:false,facturar:false,cobro:true,pago:true},{nombre:'Virtual',cta:false,facturar:false,cobro:true,pago:true},{nombre:'Cuenta Corriente',cta:true,facturar:false,cobro:true,pago:true}];
@@ -265,6 +271,7 @@ async function iniciar(){
   var r=await window.sf('getConfigGeneral');
   if(r.ok && r.config && r.config.formas_pago){ try{ var arr=JSON.parse(r.config.formas_pago); if(Array.isArray(arr)&&arr.length) FORMAS=arr.map(function(f){ return {nombre:String(f.nombre||f), cta:!!f.cta, facturar:!!f.facturar, cobro:(f.cobro!==false), pago:(f.pago!==false)}; }); }catch(e){} }
   if(r.ok && r.config){ var em=document.getElementById('cfg-email-admin'); if(em) em.value=r.config.email_admin||''; }
+  if(r.ok && r.config){ var ce=document.getElementById('cfg-clave-estado'); if(ce) ce.textContent=r.config.tiene_clave_autorizacion?'· (hay una configurada)':'· (sin configurar)'; }
   if(r.ok && r.config && r.config.reparto_default){ try{ REP_DEF=JSON.parse(r.config.reparto_default)||{}; }catch(e){ REP_DEF={}; } }
   var rs=await window.sf('getSucursales'); if(rs.ok) SUCS=rs.sucursales||[];
   var rb=await window.sf('getBalanzas'); if(rb.ok) BALS=rb.balanzas||{};
@@ -472,6 +479,15 @@ async function guardarEmailAdmin(){
   var r=await window.sp('guardarConfig',{ clave:'email_admin', valor:v });
   if(!r.ok){ toast('Error: '+r.error,'error'); return; }
   toast('Email guardado');
+}
+
+async function guardarClaveAutoriz(){
+  var inp=document.getElementById('cfg-clave-autoriz'); var v=(inp.value||'').trim();
+  var r=await window.sp('guardarConfig',{ clave:'clave_autorizacion', valor:v });
+  if(!r.ok){ toast('Error: '+r.error,'error'); return; }
+  inp.value='';
+  var ce=document.getElementById('cfg-clave-estado'); if(ce) ce.textContent=v?'· (hay una configurada)':'· (sin configurar)';
+  toast(v?'Clave de supervisor guardada':'Clave de supervisor quitada');
 }
 
 // ---- LOCALES ---- (guardado automático al salir del campo)

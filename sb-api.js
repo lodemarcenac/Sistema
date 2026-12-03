@@ -63,17 +63,17 @@
     ping: async function(){ return {ok:true, msg:'ok'}; },
 
     getProductos: async function(params){
-      var q = sb.from('productos').select('id,codigo_interno,nombre,marca,descripcion,tipo,costo,stock_minimo,margen_override,activo,fecha_costo,categoria:categorias(nombre),precios:producto_precios(precio,fecha,lista:listas_precio(nombre))');
+      var q = sb.from('productos').select('id,codigo_interno,nombre,marca,descripcion,tipo,costo,stock_minimo,margen_override,activo,fecha_costo,categoria:categorias(nombre),precios:producto_precios(precio,fecha,manual,lista:listas_precio(nombre))');
       var res = await q; if(res.error) throw res.error;
       var admin = params && params.admin==='1';
       var out={};
       (res.data||[]).forEach(function(p){
         if(!admin && p.activo===false) return;
-        var precio={}, fechas={};
-        (p.precios||[]).forEach(function(pp){ var ln=pp.lista?pp.lista.nombre:null; if(ln){ precio[ln]=Number(pp.precio); if(pp.fecha) fechas[ln.toLowerCase()]=pp.fecha; } });
+        var precio={}, fechas={}, manual={};
+        (p.precios||[]).forEach(function(pp){ var ln=pp.lista?pp.lista.nombre:null; if(ln){ precio[ln]=Number(pp.precio); if(pp.fecha) fechas[ln.toLowerCase()]=pp.fecha; if(pp.manual) manual[ln]=true; } });
         if(p.fecha_costo) fechas.costo=p.fecha_costo;
         out[p.codigo_interno]={ nombre:p.nombre, marca:p.marca||'', descripcion:p.descripcion||'', categoria:p.categoria?p.categoria.nombre:'',
-          tipo:p.tipo||'pesable', costo:(p.costo==null?null:Number(p.costo)), precio:precio,
+          tipo:p.tipo||'pesable', costo:(p.costo==null?null:Number(p.costo)), precio:precio, manual:manual,
           margenOverride:(p.margen_override==null?null:Number(p.margen_override)), stockMinimo:(p.stock_minimo==null?null:Number(p.stock_minimo)),
           fechas:fechas, activo:p.activo!==false };
       });
@@ -733,8 +733,19 @@
       var pid=await prodIdPorCod(p.codigo); var lm=await listaIdMap(); var lid=lm[p.lista];
       if(!pid) throw new Error('Producto no encontrado: '+p.codigo);
       if(!lid) throw new Error('Lista no encontrada: '+p.lista);
-      var r=await sb.from('producto_precios').upsert({ producto_id:pid, lista_id:lid, precio:Number(p.precio), fecha:hoy() }, { onConflict:'producto_id,lista_id' });
+      var row={ producto_id:pid, lista_id:lid, precio:Number(p.precio), fecha:hoy() };
+      // manual: true = precio fijado a mano (no se repisa al recalcular); false = vuelve a automático.
+      if(p.manual!=null) row.manual=!!p.manual;
+      var r=await sb.from('producto_precios').upsert(row, { onConflict:'producto_id,lista_id' });
       if(r.error) throw r.error; return {ok:true};
+    },
+    // Verifica la clave de supervisor contra config_general (server-side, no expone la clave).
+    // Devuelve {ok:true, valido:true/false}. valido:false si no coincide o no hay clave configurada.
+    verificarClaveAutorizacion: async function(p){
+      var clave=(p&&p.clave!=null)?String(p.clave):'';
+      var r=await sb.rpc('verificar_clave_autorizacion',{ p_clave:clave });
+      if(r.error){ if(/function|does not exist|schema cache|could not find/i.test(r.error.message||'')) return {ok:true, valido:false, sinRpc:true}; throw r.error; }
+      return {ok:true, valido:!!r.data};
     },
     setMargenProducto: async function(p){
       var r=await sb.from('productos').update({ margen_override:(p.margen===''||p.margen==null?null:Number(p.margen)) }).eq('codigo_interno',String(p.codigo));
