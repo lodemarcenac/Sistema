@@ -297,10 +297,10 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script>window.APP_BUILD='2026-12-04.4';</script>
-<script src="sb-api.js?v=2026-12-04.4"></script>
-<script src="auth-guard.js?v=2026-12-04.4"></script>
-<script src="nav.js?v=2026-12-04.4"></script>
+<script>window.APP_BUILD='2026-12-04.5';</script>
+<script src="sb-api.js?v=2026-12-04.5"></script>
+<script src="auth-guard.js?v=2026-12-04.5"></script>
+<script src="nav.js?v=2026-12-04.5"></script>
 <script>
 // Celular: Ventas queda en modo "solo consulta" (ver historial). No se puede vender desde el cel.
 (function(){ try{ if(window.matchMedia('(max-width:760px),(hover:none) and (pointer:coarse)').matches){ (document.body||document.documentElement).classList.add('solo-hist'); } }catch(e){} })();
@@ -1086,6 +1086,9 @@ async function editarVentaUI(id){
   // Recargar el carrito con los productos de la venta anulada
   carrito=[];
   var noCargados=0;
+  // Encargos que se repusieron al anular (vuelven a 'pendiente'): se re-arman como
+  // renglón de encargo para que la seña siga en la venta y, al cobrar, se re-entregue.
+  var encRev={}; (r.encargos||[]).forEach(function(e){ var c=String(e.codigo||''); if(!encRev[c]) encRev[c]=[]; encRev[c].push(e); });
   (det.detalle||[]).forEach(function(it){
     var cod=String(it.codigo||'');
     if(cod.indexOf('COMBO:')===0){   // línea de combo cerrado → recargar el combo
@@ -1097,6 +1100,17 @@ async function editarVentaUI(id){
       return;
     }
     if(!it.codigo || !PRODS[it.codigo]){ noCargados++; return; }
+    // ¿Esta línea corresponde a un encargo repuesto? La re-armo como renglón de encargo.
+    var pend=(encRev[cod] && encRev[cod].length)?encRev[cod].shift():null;
+    if(pend){
+      var pe=PRODS[cod]||{}; var pes=(it.peso!=null && Number(it.peso)>0);
+      carrito.push({ esEncargo:true, encargoId:pend.id, cod:cod, nombre:(it.nombre||pe.nombre||cod),
+        categoria:pe.categoria||'', marca:pe.marca||'', tipo:(pes?'pesable':'unidad'),
+        peso:(pes?Number(it.peso):null), cantidad:(pes?1:(Number(it.cantidad)||1)),
+        precioKg:Number(it.precio_kg)||0, precio:+Number(it.precio||0).toFixed(2),
+        sena:Number(pend.sena)||0, cliente:((det.venta&&(det.venta.cliente_nombre||det.venta.cliente))||'') });
+      return;
+    }
     var opts={};
     if(it.peso!=null && Number(it.peso)>0) opts.peso=Number(it.peso);
     if(it.cantidad!=null) opts.cantidad=Number(it.cantidad);
@@ -1107,7 +1121,8 @@ async function editarVentaUI(id){
   if(det.venta && det.venta.cliente_id){ try{ await elegirCliente(det.venta.cliente_id); }catch(e){} }
   render();
   document.getElementById('ov-hist').hidden=true;
-  toast('Venta anulada — corregí lo que haga falta y cobrá de nuevo'+(noCargados?(' ('+noCargados+' ítem/s no se pudieron recargar)'):''));
+  var nEnc=(r.encargos||[]).length;
+  toast('Venta anulada — corregí lo que haga falta y cobrá de nuevo'+(nEnc?(' · seña de '+nEnc+' encargo'+(nEnc>1?'s':'')+' reincorporada'):'')+(noCargados?(' ('+noCargados+' ítem/s no se pudieron recargar)'):''));
   var sc=document.getElementById('scan'); if(sc) sc.focus();
 }
 async function reimprimirVenta(id){
@@ -1145,7 +1160,8 @@ async function anularVentaUI(id){
     r=await window.sp('anularVenta',{id:id, autorizado:true});
   }
   if(!r.ok){ toast('Error: '+(r.error||'?'),'error'); return; }
-  toast('Venta anulada'); cargarHistorial();
+  var nEnc=(r.encargos||[]).length;
+  toast('Venta anulada'+(nEnc?(' · seña de '+nEnc+' encargo'+(nEnc>1?'s':'')+' reincorporada (vuelve a pendiente)'):'')); cargarHistorial();
 }
 
 // cerrar dropdowns al hacer click afuera
