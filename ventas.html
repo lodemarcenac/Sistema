@@ -131,6 +131,7 @@
     </div>
     <div style="display:flex;align-items:center;gap:14px;">
       <div class="suc">📍 <select id="selSuc" onchange="cambiarSuc()"></select></div>
+      <button onclick="abrirEncargos()">📦 Encargos</button>
       <button onclick="abrirHistorial()">☰ Historial</button>
       <button id="btn-salir">Salir</button>
     </div>
@@ -232,6 +233,55 @@
   </div>
 </div>
 
+<div class="ov" id="ov-encargos" hidden>
+  <div class="box" style="max-width:820px;">
+    <h3>📦 Encargos (señas) — <span id="enc-local" style="font-weight:600;"></span></h3>
+    <div class="card" style="margin-bottom:12px;">
+      <label class="mini">Tomar una seña (anticipo)</label>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin-top:6px;">
+        <div style="flex:1 1 180px;"><label class="mini">Producto</label><select id="en-prod" style="width:100%;"></select></div>
+        <div style="flex:1 1 150px;"><label class="mini">Cliente</label><input id="en-cli" placeholder="Nombre" autocomplete="off"></div>
+        <div style="flex:0 1 120px;"><label class="mini">Teléfono</label><input id="en-tel" placeholder="(opcional)" autocomplete="off"></div>
+        <div style="flex:0 1 140px;"><label class="mini">Fecha de retiro</label><input id="en-fecha" type="date"></div>
+        <div style="flex:0 1 110px;"><label class="mini">Seña $</label><input id="en-sena" type="number" step="0.01" min="0" placeholder="0"></div>
+        <div style="flex:0 1 140px;"><label class="mini">Forma de pago</label><select id="en-forma" style="width:100%;"></select></div>
+        <button class="btn" onclick="guardarSena()">Guardar seña</button>
+      </div>
+      <div class="muted" id="en-caja-aviso" style="margin-top:6px;"></div>
+    </div>
+    <div class="muted" id="en-info" style="margin-bottom:6px;">Pendientes de retiro</div>
+    <div class="tblwrap" style="max-height:46vh;overflow:auto;"><table class="cart-t"><thead><tr><th>Cliente</th><th>Producto</th><th class="num">Seña</th><th>Retiro</th><th></th></tr></thead><tbody id="en-tbody"></tbody></table></div>
+    <div class="acts" style="margin-top:12px;"><button class="btn-sec" onclick="document.getElementById('ov-encargos').hidden=true">Cerrar</button></div>
+  </div>
+</div>
+
+<div class="ov" id="ov-retiro" hidden>
+  <div class="box">
+    <h3>📦 Retirar encargo</h3>
+    <div class="muted" id="rt-sub" style="margin-bottom:10px;"></div>
+    <div id="rt-cant-wrap" style="margin-bottom:8px;"><label class="mini" id="rt-cant-lbl">Kg</label><input id="rt-cant" type="number" step="0.001" min="0" placeholder="0" oninput="recalcRetiro()"></div>
+    <div style="margin-bottom:8px;"><label class="mini">Precio unitario</label><input id="rt-unit" type="number" step="0.01" min="0" placeholder="0" oninput="recalcRetiro()"></div>
+    <div style="margin-bottom:8px;"><label class="mini">Total</label><input id="rt-total" type="number" step="0.01" min="0" placeholder="0" oninput="recalcSaldo()"></div>
+    <div class="tot-row" style="margin-top:6px;"><span>Seña ya pagada</span><span id="rt-sena">$0</span></div>
+    <div class="tot-row big"><span>Saldo a cobrar</span><span id="rt-saldo">$0</span></div>
+    <div style="margin-top:8px;"><label class="mini">Forma de pago del saldo</label><select id="rt-forma" style="width:100%;"></select></div>
+    <div class="acts" style="margin-top:12px;"><button class="btn-sec" onclick="document.getElementById('ov-retiro').hidden=true">Cancelar</button><button class="btn" id="rt-btn" onclick="confirmarRetiro()">Cobrar y entregar</button></div>
+  </div>
+</div>
+
+<div class="ov" id="ov-anular" hidden>
+  <div class="box">
+    <h3>Anular encargo</h3>
+    <div class="muted" id="an-sub" style="margin-bottom:12px;"></div>
+    <p style="margin-bottom:12px;">¿Qué hacemos con la seña de <b id="an-sena">$0</b>?</p>
+    <div class="acts" style="display:flex;gap:8px;flex-wrap:wrap;">
+      <button class="btn-sec" onclick="document.getElementById('ov-anular').hidden=true">Cancelar</button>
+      <button class="btn" onclick="confirmarAnular(false)" style="background:var(--muted,#64748b);">La pierde el cliente</button>
+      <button class="btn" onclick="confirmarAnular(true)">Devolver la seña</button>
+    </div>
+  </div>
+</div>
+
 <div class="ov" id="ov-ok" hidden>
   <div class="box">
     <h3>✅ Venta registrada</h3>
@@ -246,10 +296,10 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script>window.APP_BUILD='2026-12-04.1';</script>
-<script src="sb-api.js?v=2026-12-04.1"></script>
-<script src="auth-guard.js?v=2026-12-04.1"></script>
-<script src="nav.js?v=2026-12-04.1"></script>
+<script>window.APP_BUILD='2026-12-04.2';</script>
+<script src="sb-api.js?v=2026-12-04.2"></script>
+<script src="auth-guard.js?v=2026-12-04.2"></script>
+<script src="nav.js?v=2026-12-04.2"></script>
 <script>
 // Celular: Ventas queda en modo "solo consulta" (ver historial). No se puede vender desde el cel.
 (function(){ try{ if(window.matchMedia('(max-width:760px),(hover:none) and (pointer:coarse)').matches){ (document.body||document.documentElement).classList.add('solo-hist'); } }catch(e){} })();
@@ -727,6 +777,123 @@ function mostrarOk(r,venta,pagosLimpios){
   clearTimeout(okTimer); okTimer=setTimeout(nuevaVenta, 2200);   // vuelve solo a nueva venta
 }
 function reimprimirDesdeOk(){ clearTimeout(okTimer); imprimirTicket(); }   // si reimprime, no auto-cierra
+
+// ===================== ENCARGOS (señas) =====================
+var ENCARGOS_PEND=[], RT_ENC=null, AN_ENC=null;
+function formasNoCta(){ return (FORMAS||[]).filter(function(f){ return !f.cta && f.cobro!==false; }).map(function(f){ return f.nombre; }); }
+function optsFormas(sel){ var fs=formasNoCta(); if(!fs.length) fs=['Efectivo']; return fs.map(function(n){ return '<option'+(n===sel?' selected':'')+'>'+n+'</option>'; }).join(''); }
+function abrirEncargos(){
+  document.getElementById('enc-local').textContent=sucActual||'';
+  var prodSel=document.getElementById('en-prod');
+  var cods=Object.keys(PRODS||{}).filter(function(c){ return PRODS[c].encargable && PRODS[c].activo!==false; })
+    .sort(function(a,b){ return (PRODS[a].nombre||'').localeCompare(PRODS[b].nombre||''); });
+  prodSel.innerHTML = cods.length ? cods.map(function(c){ return '<option value="'+c+'">'+(PRODS[c].nombre||c)+'</option>'; }).join('')
+    : '<option value="">(marcá productos como encargables en Productos)</option>';
+  document.getElementById('en-forma').innerHTML=optsFormas('Efectivo');
+  document.getElementById('en-caja-aviso').textContent = cajaOK ? '' : '⚠ Abrí la caja del día para tomar señas en efectivo.';
+  document.getElementById('en-cli').value=''; document.getElementById('en-tel').value='';
+  document.getElementById('en-fecha').value=''; document.getElementById('en-sena').value='';
+  document.getElementById('ov-encargos').hidden=false;
+  cargarPendientes();
+}
+async function cargarPendientes(){
+  var tb=document.getElementById('en-tbody'); tb.innerHTML='<tr><td colspan="5" class="muted" style="padding:14px;text-align:center;">Cargando…</td></tr>';
+  var r=await window.sf('getEncargos&sucursal='+encodeURIComponent(sucActual||''));
+  if(r && r.sinTabla){ tb.innerHTML='<tr><td colspan="5" class="muted" style="padding:14px;text-align:center;">Falta correr encargos_schema.sql / encargos_rpc.sql en Supabase.</td></tr>'; ENCARGOS_PEND=[]; return; }
+  ENCARGOS_PEND=(r && r.ok ? r.encargos : [])||[];
+  if(!ENCARGOS_PEND.length){ tb.innerHTML='<tr><td colspan="5" class="muted" style="padding:14px;text-align:center;">Sin encargos pendientes.</td></tr>'; document.getElementById('en-info').textContent='Pendientes de retiro'; return; }
+  document.getElementById('en-info').textContent=ENCARGOS_PEND.length+' pendiente'+(ENCARGOS_PEND.length!==1?'s':'')+' de retiro';
+  tb.innerHTML=ENCARGOS_PEND.map(function(e){
+    var ret=e.fechaRetiro?new Date(e.fechaRetiro+'T00:00:00').toLocaleDateString('es-AR'):'—';
+    return '<tr><td>'+(e.cliente||'—')+(e.tel?(' <span class="muted">'+e.tel+'</span>'):'')+'</td><td>'+(e.producto||'')+'</td><td class="num">'+fmt$(e.sena)+'</td><td>'+ret+'</td>'+
+      '<td style="white-space:nowrap;"><button class="btn-sec" onclick="abrirRetiro('+e.id+')">Retirar</button> <button class="btn-sec" onclick="abrirAnular('+e.id+')" title="Anular">✕</button></td></tr>';
+  }).join('');
+}
+async function guardarSena(){
+  if(!cajaOK){ toast('Abrí la caja del día para tomar señas','error'); return; }
+  var cod=document.getElementById('en-prod').value; if(!cod){ toast('Elegí un producto encargable','error'); return; }
+  var cli=(document.getElementById('en-cli').value||'').trim(); if(!cli){ toast('Poné el nombre del cliente','error'); return; }
+  var sena=Number(document.getElementById('en-sena').value)||0; if(sena<=0){ toast('Poné el monto de la seña','error'); return; }
+  var forma=document.getElementById('en-forma').value||'Efectivo';
+  var r=await window.sp('crearEncargo',{ sucursal:sucActual, codigo:cod, productoNombre:(PRODS[cod]?PRODS[cod].nombre:cod),
+    clienteNombre:cli, clienteTel:(document.getElementById('en-tel').value||'').trim(),
+    fechaRetiro:(document.getElementById('en-fecha').value||null), sena:sena, formaPago:forma });
+  if(!r.ok){ toast('Error: '+(r.error||'?'),'error'); return; }
+  toast('Seña registrada');
+  document.getElementById('en-cli').value=''; document.getElementById('en-tel').value=''; document.getElementById('en-sena').value=''; document.getElementById('en-fecha').value='';
+  cargarPendientes(); verificarCaja();
+}
+function abrirRetiro(id){
+  if(!cajaOK){ toast('Abrí la caja del día para registrar el retiro','error'); return; }
+  var e=ENCARGOS_PEND.filter(function(x){ return x.id===id; })[0]; if(!e) return;
+  RT_ENC=e;
+  var pesable=(e.tipo!=='unidad');
+  document.getElementById('rt-sub').textContent=(e.producto||'')+' · '+(e.cliente||'')+' · seña '+fmt$(e.sena);
+  document.getElementById('rt-cant-lbl').textContent=pesable?'Kg':'Cantidad';
+  var cantEl=document.getElementById('rt-cant'); cantEl.step=pesable?'0.001':'1'; cantEl.value='';
+  var unit=(PRODS[e.codigo] && PRODS[e.codigo].precio && PRODS[e.codigo].precio[baseName]) ? PRODS[e.codigo].precio[baseName] : '';
+  document.getElementById('rt-unit').value=unit||'';
+  document.getElementById('rt-total').value='';
+  document.getElementById('rt-sena').textContent=fmt$(e.sena);
+  document.getElementById('rt-saldo').textContent=fmt$(0);
+  document.getElementById('rt-forma').innerHTML=optsFormas(e.formaSena||'Efectivo');
+  document.getElementById('ov-retiro').hidden=false;
+}
+function recalcRetiro(){
+  var cant=Number(document.getElementById('rt-cant').value)||0;
+  var unit=Number(document.getElementById('rt-unit').value)||0;
+  if(cant>0 && unit>0){ var t=cant*unit; if(RT_ENC && RT_ENC.tipo!=='unidad'){ t=Math.round(t); } document.getElementById('rt-total').value=+Number(t).toFixed(2); }
+  recalcSaldo();
+}
+function recalcSaldo(){
+  var total=Number(document.getElementById('rt-total').value)||0;
+  var sena=RT_ENC?Number(RT_ENC.sena)||0:0;
+  var saldo=+(total-sena).toFixed(2);
+  document.getElementById('rt-saldo').textContent=fmt$(saldo<0?0:saldo);
+}
+async function confirmarRetiro(){
+  if(!RT_ENC) return;
+  if(!cajaOK){ toast('Abrí la caja del día','error'); return; }
+  var e=RT_ENC, pesable=(e.tipo!=='unidad');
+  var cant=Number(document.getElementById('rt-cant').value)||0;
+  var unit=Number(document.getElementById('rt-unit').value)||0;
+  var total=Number(document.getElementById('rt-total').value)||0;
+  if(total<=0){ toast('Poné el total del producto','error'); return; }
+  var sena=Number(e.sena)||0;
+  if(total<sena){ toast('El total es menor que la seña. Anulá y devolvé la diferencia a mano.','error'); return; }
+  var saldo=+(total-sena).toFixed(2);
+  var forma=document.getElementById('rt-forma').value||'Efectivo';
+  var item={ codigo:e.codigo, nombre:e.producto, categoria:e.categoria, marca:e.marca, tipo:(pesable?'pesable':'unidad'),
+    peso:(pesable?(cant||0):null), precio_kg:(pesable?(unit||null):null), precio:total,
+    cantidad:(pesable?1:(cant||1)), precio_lista:(unit||null), descuento_pct:0 };
+  var pagos=[]; if(sena>0) pagos.push({metodo:'Seña', monto:sena}); if(saldo>0) pagos.push({metodo:forma, monto:saldo});
+  var venta={ sucursal:sucActual, cliente_id:null, cliente_nombre:(e.cliente||'Consumidor final'), lista:baseName,
+    forma_pago:forma, es_cta:false, total_bruto:total, descuento_pct:0, descuento_monto:0, total:total,
+    peso_total:(pesable?(cant||0):0), cant_items:1, items:[item], combos:[], pagos:pagos, uuid:uuidGen() };
+  var btn=document.getElementById('rt-btn'); btn.disabled=true; btn.textContent='Procesando…';
+  var r=await window.sp('retirarEncargo',{ encargoId:e.id, venta:venta });
+  btn.disabled=false; btn.textContent='Cobrar y entregar';
+  if(!r.ok){ toast('Error: '+(r.error||'?'),'error'); return; }
+  document.getElementById('ov-retiro').hidden=true; RT_ENC=null;
+  toast('Encargo entregado');
+  mostrarOk(r, venta, pagos);
+  cargarPendientes(); verificarCaja();
+}
+function abrirAnular(id){
+  var e=ENCARGOS_PEND.filter(function(x){ return x.id===id; })[0]; if(!e) return;
+  AN_ENC=e;
+  document.getElementById('an-sub').textContent=(e.producto||'')+' · '+(e.cliente||'');
+  document.getElementById('an-sena').textContent=fmt$(e.sena);
+  document.getElementById('ov-anular').hidden=false;
+}
+async function confirmarAnular(devolver){
+  if(!AN_ENC) return;
+  var r=await window.sp('anularEncargo',{ encargoId:AN_ENC.id, devolver:!!devolver });
+  if(!r.ok){ toast('Error: '+(r.error||'?'),'error'); return; }
+  document.getElementById('ov-anular').hidden=true; AN_ENC=null;
+  toast(devolver?'Encargo anulado — seña devuelta':'Encargo anulado');
+  cargarPendientes(); verificarCaja();
+}
 function armarTicket(r,venta,pagosLimpios){
   var info=SUCINFO[sucActual]||{}; var L=[];
   L.push(centrar('CARNICERÍA'));

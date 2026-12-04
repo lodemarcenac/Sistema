@@ -617,6 +617,26 @@
       if(r.error){ if(/relation|does not exist|schema cache|could not find/i.test(r.error.message||'')) return {ok:true, cheques:[], sinTabla:true}; throw r.error; }
       var sn=await sb.from('sucursales').select('id,nombre'); var idToName={}; (sn.data||[]).forEach(function(s){ idToName[s.id]=s.nombre; });
       return {ok:true, cheques:(r.data||[]).map(function(c){ return { id:c.id, proveedor:(c.prov?c.prov.nombre:''), proveedorId:c.proveedor_id, local:idToName[c.sucursal_id]||'', banco:c.banco||'', numero:c.numero||'', fecha:c.fecha_pago, monto:Number(c.monto)||0, estado:c.estado||'emitido', concepto:c.concepto||'' }; })};
+    },
+    // ENCARGOS (señas): pendientes por sucursal (o el estado que se pida).
+    getEncargos: async function(params){
+      params=params||{};
+      var m=await sucIdMap();
+      var q=sb.from('encargos').select('id,sucursal_id,producto_id,producto_nombre,cliente_nombre,cliente_tel,fecha_retiro,estado,creado_at,prod:productos(codigo_interno,tipo,categoria:categorias(nombre),marca),senas:encargo_senas(monto,tipo,forma_pago)').order('fecha_retiro',{ascending:true,nullsFirst:false}).limit(3000);
+      q=q.eq('estado', params.estado || 'pendiente');
+      if(params.sucursal){ var sid=m[params.sucursal]; if(sid) q=q.eq('sucursal_id',sid); }
+      var r=await q;
+      if(r.error){ if(/relation|does not exist|schema cache|could not find/i.test(r.error.message||'')) return {ok:true, encargos:[], sinTabla:true}; throw r.error; }
+      var sn=await sucNameMap();
+      return {ok:true, encargos:(r.data||[]).map(function(e){
+        var sena=0, forma='';
+        (e.senas||[]).forEach(function(s){ if(s.tipo==='sena'){ sena+=Number(s.monto)||0; if(!forma) forma=s.forma_pago||''; } });
+        var pr=e.prod||{};
+        return { id:e.id, local:sn[e.sucursal_id]||'', producto:e.producto_nombre||'', productoId:e.producto_id,
+                 codigo:(pr.codigo_interno||''), tipo:(pr.tipo||'pesable'), categoria:(pr.categoria?pr.categoria.nombre:''), marca:(pr.marca||''),
+                 cliente:e.cliente_nombre||'', tel:e.cliente_tel||'', fechaRetiro:e.fecha_retiro,
+                 estado:e.estado, sena:sena, formaSena:forma, creado:e.creado_at };
+      })};
     }
   };
 
@@ -764,6 +784,33 @@
       var r=await sb.from('productos').update({ encargable:!!p.encargable }).eq('codigo_interno',String(p.codigo));
       if(r.error){ if(/column|does not exist|schema cache|could not find/i.test(r.error.message||'')) return {ok:false, error:'Falta correr encargos_schema.sql en Supabase.'}; throw r.error; }
       return {ok:true};
+    },
+    // ENCARGOS: tomar seña (anticipo). No crea venta; la seña efectivo entra a caja.
+    crearEncargo: async function(p){
+      var m=await sucIdMap(); var sid=p.sucursalId||(p.sucursal?m[p.sucursal]:null);
+      if(!sid) throw new Error('No se pudo resolver la sucursal del encargo');
+      var pid=p.productoId||null; if(!pid && p.codigo){ try{ pid=await prodIdPorCod(String(p.codigo)); }catch(e){} }
+      var r=await sb.rpc('encargo_crear',{p:{ sucursal_id:sid, producto_id:(pid||null), producto_nombre:(p.productoNombre||null),
+        cliente_id:(p.clienteId||null), cliente_nombre:(p.clienteNombre||null), cliente_tel:(p.clienteTel||null),
+        fecha_retiro:(p.fechaRetiro||null), sena:(Number(p.sena)||0), forma_pago:(p.formaPago||null), observaciones:(p.observaciones||null) }});
+      if(r.error){ if(/function|does not exist|schema cache|could not find/i.test(r.error.message||'')) return {ok:false, error:'Falta correr encargos_rpc.sql en Supabase.'}; throw r.error; }
+      return r.data||{ok:true};
+    },
+    // ENCARGOS: retirar. Recibe la venta (igual que registrarVenta) + encargo_id.
+    retirarEncargo: async function(p){
+      var v=p.venta||{}; var m=await sucIdMap();
+      if(!v.sucursal_id && (v.sucursal||v.sucursal_nombre)){ v.sucursal_id=m[v.sucursal||v.sucursal_nombre]||null; }
+      if(!v.sucursal_id) throw new Error('No se pudo resolver la sucursal de la venta');
+      if(!v.lista_id && v.lista){ var lm=await listaIdMap(); v.lista_id=lm[v.lista]||null; }
+      var r=await sb.rpc('encargo_retirar',{p:{ encargo_id:p.encargoId, venta:v }});
+      if(r.error){ if(/function|does not exist|schema cache|could not find/i.test(r.error.message||'')) return {ok:false, error:'Falta correr encargos_rpc.sql en Supabase.'}; throw r.error; }
+      return r.data||{ok:true};
+    },
+    // ENCARGOS: anular. devolver=true asienta la devolución de la seña (egreso).
+    anularEncargo: async function(p){
+      var r=await sb.rpc('encargo_anular',{p:{ encargo_id:p.encargoId, devolver:!!p.devolver }});
+      if(r.error){ if(/function|does not exist|schema cache|could not find/i.test(r.error.message||'')) return {ok:false, error:'Falta correr encargos_rpc.sql en Supabase.'}; throw r.error; }
+      return r.data||{ok:true};
     },
     setNombreProducto: async function(p){
       var nombre=String(p.nombre||'').trim(); if(!nombre) throw new Error('El nombre no puede quedar vacío');
