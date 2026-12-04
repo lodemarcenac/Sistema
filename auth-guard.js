@@ -126,8 +126,38 @@
       alert('Te enviamos un correo para restablecer la contraseña.\nRevisá tu casilla (y la carpeta de spam).');
     }catch(e){ alert('No se pudo: '+(e.message||e)); }
   }
+  // --- Ver/ocultar contraseñas: agrega un "ojito" a cada input type=password ---
+  // Cubre el login de todas las páginas, el modal de clave de Productos y el
+  // campo de clave de Configuración (todos están en el DOM al cargar). Los campos
+  // creados después (p.ej. el overlay de nueva contraseña) se enganchan aparte.
+  function _pwStyle(){
+    if(document.getElementById('pw-eye-style')) return;
+    var st=document.createElement('style'); st.id='pw-eye-style';
+    st.textContent='.pw-wrap{position:relative;display:block;}'+
+      '.pw-wrap>input{width:100%;padding-right:40px !important;box-sizing:border-box;}'+
+      '.pw-eye{position:absolute;right:4px;top:50%;transform:translateY(-50%);background:none;border:0;cursor:pointer;font-size:1.05rem;line-height:1;padding:4px 6px;opacity:.6;}'+
+      '.pw-eye:hover{opacity:1;}';
+    (document.head||document.documentElement).appendChild(st);
+  }
+  function enhancePwField(inp){
+    try{
+      if(!inp || inp.dataset.pwEye || !inp.parentNode) return; inp.dataset.pwEye='1';
+      _pwStyle();
+      var wrap=document.createElement('span'); wrap.className='pw-wrap';
+      inp.parentNode.insertBefore(wrap, inp); wrap.appendChild(inp);
+      var b=document.createElement('button'); b.type='button'; b.className='pw-eye';
+      b.setAttribute('aria-label','Mostrar u ocultar la contraseña'); b.setAttribute('tabindex','-1');
+      b.title='Mostrar'; b.textContent='👁';
+      b.addEventListener('click', function(){ var mostrar=(inp.type==='password'); inp.type=mostrar?'text':'password'; b.textContent=mostrar?'🙈':'👁'; b.title=mostrar?'Ocultar':'Mostrar'; try{ inp.focus(); }catch(e){} });
+      wrap.appendChild(b);
+    }catch(e){}
+  }
+  function enhanceAllPw(root){ try{ (root||document).querySelectorAll('input[type="password"]').forEach(enhancePwField); }catch(e){} }
+  window.enhanceAllPw=enhanceAllPw;
+
   document.addEventListener('DOMContentLoaded', function(){
     relabelLogin();
+    enhanceAllPw();
     var app=document.getElementById('app');
     if(app){
       var obs=new MutationObserver(function(){ if(!app.hidden) applyGuard(); });
@@ -193,6 +223,7 @@
       '<button id="pw-save" style="width:100%;margin-top:16px;padding:12px;background:#1257c4;color:#fff;border:none;border-radius:8px;font-weight:700;cursor:pointer;font-size:.9rem;">Guardar contraseña</button>'+
       '<div id="pw-msg" style="font-size:.82rem;margin-top:12px;min-height:1em;"></div></div>';
     document.body.appendChild(d);
+    try{ enhanceAllPw(d); }catch(e){}
     document.getElementById('pw-save').addEventListener('click', async function(){
       var p1=document.getElementById('pw-new').value, p2=document.getElementById('pw-new2').value, msg=document.getElementById('pw-msg');
       if(p1.length<6){ msg.style.color='#c0392b'; msg.textContent='La contraseña debe tener al menos 6 caracteres.'; return; }

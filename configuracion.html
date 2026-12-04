@@ -64,6 +64,7 @@
       <button class="tab" data-s="clover" onclick="switchSec('clover')">💳 Clover</button>
       <button class="tab" data-s="prov" onclick="switchSec('prov')">🏪 Proveedores</button>
       <button class="tab" data-s="historico" onclick="switchSec('historico')">📈 Histórico ventas</button>
+      <button class="tab" data-s="varios" onclick="switchSec('varios')">🔧 Varios</button>
     </div>
 
     <!-- FORMAS DE PAGO -->
@@ -74,18 +75,6 @@
         <div id="fp-list"></div>
         <button class="btn-sec" onclick="addFP()" style="margin-top:10px;">+ Agregar forma de pago</button>
         <div style="margin-top:16px;"><button class="btn" onclick="guardarFP()">Guardar formas de pago</button></div>
-      </div>
-      <div class="card">
-        <h3>Avisos por email</h3>
-        <p class="hint">Email del administrador que recibe un aviso automático cuando se <b>confirma una compra</b>.</p>
-        <div class="abm-nueva"><div><label>Email administrador</label><input id="cfg-email-admin" type="email" placeholder="correo@ejemplo.com"></div></div>
-        <div style="margin-top:12px;"><button class="btn" onclick="guardarEmailAdmin()">Guardar email</button></div>
-      </div>
-      <div class="card">
-        <h3>🔑 Clave de supervisor</h3>
-        <p class="hint">Clave única para autorizar acciones sensibles (hoy: <b>editar a mano las listas derivadas</b> como Mayorista en Productos). Dejá el campo vacío y guardá para <b>quitarla</b>.</p>
-        <div class="abm-nueva"><div><label>Clave <span id="cfg-clave-estado" class="hint" style="font-weight:600;"></span></label><input id="cfg-clave-autoriz" type="password" autocomplete="new-password" placeholder="Nueva clave (se guarda tal cual)"></div></div>
-        <div style="margin-top:12px;"><button class="btn" onclick="guardarClaveAutoriz()">Guardar clave</button></div>
       </div>
     </div>
 
@@ -230,16 +219,34 @@
         <div id="histm-preview" style="margin-top:14px;"></div>
       </div>
     </div>
+
+    <!-- VARIOS -->
+    <div id="s-varios" hidden>
+      <div class="card">
+        <h3>📧 Avisos por email</h3>
+        <p class="hint">Email del administrador que recibe un aviso automático cuando se <b>confirma una compra</b>.</p>
+        <div class="abm-nueva"><div><label>Email administrador</label><input id="cfg-email-admin" type="email" placeholder="correo@ejemplo.com"></div></div>
+        <div style="margin-top:12px;"><button class="btn" onclick="guardarEmailAdmin()">Guardar email</button></div>
+        <div id="cfg-email-actual" class="hint" style="margin-top:12px;background:var(--surface-2);border:1px solid var(--line-2);border-radius:var(--radius-sm);padding:10px 12px;"></div>
+      </div>
+      <div class="card">
+        <h3>🔑 Clave de supervisor</h3>
+        <p class="hint">Clave única para autorizar <b>acciones sensibles</b> (hoy: editar a mano las listas derivadas como Mayorista en Productos). Tocá el 👁 para verla mientras la escribís.</p>
+        <p class="hint"><b>Para cambiarla:</b> escribí la clave nueva y tocá <i>Guardar clave</i> — reemplaza la anterior (no hace falta la vieja). <b>Para quitarla:</b> dejá el campo vacío y guardá.</p>
+        <div class="abm-nueva"><div><label>Clave <span id="cfg-clave-estado" class="hint" style="font-weight:600;"></span></label><input id="cfg-clave-autoriz" type="password" autocomplete="new-password" placeholder="Nueva clave (se guarda tal cual)"></div></div>
+        <div style="margin-top:12px;"><button class="btn" onclick="guardarClaveAutoriz()">Guardar clave</button></div>
+      </div>
+    </div>
   </main>
 </div>
 
 <div class="toast-c" id="toast-c"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script>window.APP_BUILD='2026-12-03.1';</script>
-<script src="sb-api.js?v=2026-12-03.1"></script>
-<script src="auth-guard.js?v=2026-12-03.1"></script>
-<script src="nav.js?v=2026-12-03.1"></script>
+<script>window.APP_BUILD='2026-12-03.2';</script>
+<script src="sb-api.js?v=2026-12-03.2"></script>
+<script src="auth-guard.js?v=2026-12-03.2"></script>
+<script src="nav.js?v=2026-12-03.2"></script>
 <script>
 var sb=window.sbClient;
 var FORMAS=[{nombre:'Efectivo',cta:false,facturar:false,cobro:true,pago:true},{nombre:'Tarjeta',cta:false,facturar:false,cobro:true,pago:true},{nombre:'Virtual',cta:false,facturar:false,cobro:true,pago:true},{nombre:'Cuenta Corriente',cta:true,facturar:false,cobro:true,pago:true}];
@@ -250,6 +257,12 @@ var GRUPOS=[];    // grupos de gasto (nivel mayor), lista de nombres
 var REP={};       // reparto: catId -> { sucId: porcentaje }
 var CV_ESTADO={}, CV_ARANC=[];   // Clover: estado de cuentas (sin token) + aranceles
 var REP_DEF={};   // reparto de gastos por defecto: { localNombre: % }
+var EMAIL_ADMIN_ACTUAL='';   // email al que hoy se envían los avisos (valor guardado)
+function renderEmailActual(){
+  var box=document.getElementById('cfg-email-actual'); if(!box) return;
+  var e=(EMAIL_ADMIN_ACTUAL||'').trim();
+  box.innerHTML = e ? ('Hoy los avisos se envían a: <b>'+escAttr(e)+'</b>') : 'Hoy <b>no se envía</b> aviso a ningún email (cargá uno arriba y guardá).';
+}
 function escAttr(s){ return String(s||'').replace(/"/g,'&quot;'); }
 function toast(msg,tipo){ var c=document.getElementById('toast-c'); var e=document.createElement('div'); e.className='toast'+(tipo?' '+tipo:''); e.textContent=msg; c.appendChild(e); setTimeout(function(){ e.remove(); },2600); }
 
@@ -270,7 +283,7 @@ async function iniciar(){
   document.getElementById('app').hidden=false;
   var r=await window.sf('getConfigGeneral');
   if(r.ok && r.config && r.config.formas_pago){ try{ var arr=JSON.parse(r.config.formas_pago); if(Array.isArray(arr)&&arr.length) FORMAS=arr.map(function(f){ return {nombre:String(f.nombre||f), cta:!!f.cta, facturar:!!f.facturar, cobro:(f.cobro!==false), pago:(f.pago!==false)}; }); }catch(e){} }
-  if(r.ok && r.config){ var em=document.getElementById('cfg-email-admin'); if(em) em.value=r.config.email_admin||''; }
+  if(r.ok && r.config){ var em=document.getElementById('cfg-email-admin'); if(em) em.value=r.config.email_admin||''; EMAIL_ADMIN_ACTUAL=r.config.email_admin||''; renderEmailActual(); }
   if(r.ok && r.config){ var ce=document.getElementById('cfg-clave-estado'); if(ce) ce.textContent=r.config.tiene_clave_autorizacion?'· (hay una configurada)':'· (sin configurar)'; }
   if(r.ok && r.config && r.config.reparto_default){ try{ REP_DEF=JSON.parse(r.config.reparto_default)||{}; }catch(e){ REP_DEF={}; } }
   var rs=await window.sf('getSucursales'); if(rs.ok) SUCS=rs.sucursales||[];
@@ -286,12 +299,13 @@ async function iniciar(){
 }
 function switchSec(name){
   document.querySelectorAll('.sec-tabs .tab').forEach(function(b){ b.classList.toggle('on', b.getAttribute('data-s')===name); });
-  ['pagos','locales','grupos','balanzas','gastos','clover','prov','historico'].forEach(function(s){ document.getElementById('s-'+s).hidden=(s!==name); });
+  ['pagos','locales','grupos','balanzas','gastos','clover','prov','historico','varios'].forEach(function(s){ document.getElementById('s-'+s).hidden=(s!==name); });
   if(name==='grupos') cargarGrupos();
   if(name==='gastos') renderGastos();
   if(name==='clover') cargarClover();
   if(name==='prov') cargarCfgProv();
   if(name==='historico'){ cargarHistResumen(); cargarHistMensualResumen(); }
+  if(name==='varios') renderEmailActual();
 }
 // ---- PROVEEDORES POR LOCAL ----
 var CFG_PROV=[];
@@ -478,6 +492,7 @@ async function guardarEmailAdmin(){
   var v=(document.getElementById('cfg-email-admin').value||'').trim();
   var r=await window.sp('guardarConfig',{ clave:'email_admin', valor:v });
   if(!r.ok){ toast('Error: '+r.error,'error'); return; }
+  EMAIL_ADMIN_ACTUAL=v; renderEmailActual();
   toast('Email guardado');
 }
 
