@@ -183,7 +183,7 @@
           <div style="flex:1;min-width:180px;"><label style="display:block;font-size:var(--fs-xs);color:var(--muted);font-weight:600;margin-bottom:3px;">Buscar</label><input id="g-buscar" placeholder="Detalle, categoría, proveedor…" oninput="renderGastos()" style="width:100%;padding:7px 9px;border:1px solid var(--border-inp);border-radius:var(--radius-sm);font-family:inherit;"></div>
           <button class="btn-sec" onclick="exportarGastos()" title="Descargar a Excel los gastos de TODOS los locales (según el filtro de fechas/búsqueda)">⬇ Excel (todos los locales)</button>
         </div>
-        <div class="tblwrap"><table class="data compact"><thead><tr><th></th><th>Fecha</th><th>Categoría</th><th>Detalle</th><th>Local</th><th>Proveedor</th><th class="num">Monto</th><th>Pago</th><th></th></tr></thead><tbody id="g-tbody"></tbody></table></div>
+        <div class="tblwrap"><table class="data compact"><thead><tr><th></th><th>Fecha</th><th>Categoría</th><th>Detalle</th><th>Local</th><th class="num">Monto</th><th>Pago</th><th>Proveedor</th><th></th></tr></thead><tbody id="g-tbody"></tbody></table></div>
       </div>
     </div>
 
@@ -229,10 +229,10 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script>window.APP_BUILD='2026-12-03.2';</script>
-<script src="sb-api.js?v=2026-12-03.2"></script>
-<script src="auth-guard.js?v=2026-12-03.2"></script>
-<script src="nav.js?v=2026-12-03.2"></script>
+<script>window.APP_BUILD='2026-12-04.1';</script>
+<script src="sb-api.js?v=2026-12-04.1"></script>
+<script src="auth-guard.js?v=2026-12-04.1"></script>
+<script src="nav.js?v=2026-12-04.1"></script>
 <script>
 var sb=window.sbClient;
 var PRODS={}, SUCS=[], PROVS=[], CG=[], FORMAS=['Efectivo','Tarjeta','Virtual','Cuenta Corriente'];
@@ -570,8 +570,8 @@ function renderGastos(){
   });
   document.getElementById('g-tbody').innerHTML=arr.map(function(g){
     var f=arDisp(g.fecha);
-    return '<tr style="cursor:pointer;" onclick="toggleGasto('+g.id+')"><td style="width:18px;color:var(--muted);">▸</td><td>'+f+'</td><td>'+(g.categoria||'')+(g.grupo?' <span class="muted">('+g.grupo+')</span>':'')+'</td><td>'+(g.descripcion||'(sin detalle)')+'</td><td>'+(SUCID[g.destinatarioId]||'')+'</td><td>'+(g.proveedor||'')+'</td>'+
-      '<td class="num">'+fmt$(g.monto)+'</td><td>'+(g.formaPago||'')+'</td>'+
+    return '<tr style="cursor:pointer;" onclick="toggleGasto('+g.id+')"><td style="width:18px;color:var(--muted);">▸</td><td>'+f+'</td><td>'+(g.categoria||'')+(g.grupo?' <span class="muted">('+g.grupo+')</span>':'')+'</td><td>'+(g.descripcion||'(sin detalle)')+'</td><td>'+(SUCID[g.destinatarioId]||'')+'</td>'+
+      '<td class="num">'+fmt$(g.monto)+'</td><td>'+(g.formaPago||'')+'</td><td>'+(g.proveedor||'')+'</td>'+
       '<td style="white-space:nowrap;" onclick="event.stopPropagation();"><button class="mini-btn" onclick="editarGasto('+g.id+')">Editar</button><button class="x-btn" title="Eliminar" onclick="borrarGasto('+g.id+')">✕</button></td></tr>'+
       '<tr id="gx-'+g.id+'" hidden><td></td><td colspan="8" style="background:var(--surface-2);font-size:var(--fs-sm);color:var(--ink-soft);">Detalle: '+(g.descripcion||'-')+' · Comprobante: '+(g.comprobante||'-')+' · Forma de pago: '+(g.formaPago||'-')+' · Categoría: '+(g.categoria||'-')+(g.grupo?(' / '+g.grupo):'')+' · Imputado a: '+(SUCID[g.destinatarioId]||'-')+' · Monto: '+fmt$(g.monto)+'</td></tr>';
   }).join('') || '<tr><td colspan="9" class="muted">Sin gastos en el período.</td></tr>';

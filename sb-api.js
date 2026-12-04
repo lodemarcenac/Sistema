@@ -63,8 +63,16 @@
     ping: async function(){ return {ok:true, msg:'ok'}; },
 
     getProductos: async function(params){
-      var q = sb.from('productos').select('id,codigo_interno,nombre,marca,descripcion,tipo,costo,stock_minimo,margen_override,activo,fecha_costo,categoria:categorias(nombre),precios:producto_precios(precio,fecha,manual,lista:listas_precio(nombre))');
-      var res = await q; if(res.error) throw res.error;
+      // Columnas/relaciones nuevas (encargable, precios.manual) pueden no existir si
+      // todavía no se corrió el SQL. Si el select falla por eso, se reintenta con un
+      // select base para no romper Productos/Ventas.
+      var SEL_NEW='id,codigo_interno,nombre,marca,descripcion,tipo,costo,stock_minimo,margen_override,activo,encargable,fecha_costo,categoria:categorias(nombre),precios:producto_precios(precio,fecha,manual,lista:listas_precio(nombre))';
+      var SEL_OLD='id,codigo_interno,nombre,marca,descripcion,tipo,costo,stock_minimo,margen_override,activo,fecha_costo,categoria:categorias(nombre),precios:producto_precios(precio,fecha,lista:listas_precio(nombre))';
+      var res = await sb.from('productos').select(SEL_NEW);
+      if(res.error && /column|does not exist|schema cache|could not find/i.test(res.error.message||'')){
+        res = await sb.from('productos').select(SEL_OLD);
+      }
+      if(res.error) throw res.error;
       var admin = params && params.admin==='1';
       var out={};
       (res.data||[]).forEach(function(p){
@@ -75,6 +83,7 @@
         out[p.codigo_interno]={ nombre:p.nombre, marca:p.marca||'', descripcion:p.descripcion||'', categoria:p.categoria?p.categoria.nombre:'',
           tipo:p.tipo||'pesable', costo:(p.costo==null?null:Number(p.costo)), precio:precio, manual:manual,
           margenOverride:(p.margen_override==null?null:Number(p.margen_override)), stockMinimo:(p.stock_minimo==null?null:Number(p.stock_minimo)),
+          encargable:p.encargable===true,
           fechas:fechas, activo:p.activo!==false };
       });
       return {ok:true, productos:out};
@@ -750,6 +759,11 @@
     setMargenProducto: async function(p){
       var r=await sb.from('productos').update({ margen_override:(p.margen===''||p.margen==null?null:Number(p.margen)) }).eq('codigo_interno',String(p.codigo));
       if(r.error) throw r.error; return {ok:true};
+    },
+    setEncargableProducto: async function(p){
+      var r=await sb.from('productos').update({ encargable:!!p.encargable }).eq('codigo_interno',String(p.codigo));
+      if(r.error){ if(/column|does not exist|schema cache|could not find/i.test(r.error.message||'')) return {ok:false, error:'Falta correr encargos_schema.sql en Supabase.'}; throw r.error; }
+      return {ok:true};
     },
     setNombreProducto: async function(p){
       var nombre=String(p.nombre||'').trim(); if(!nombre) throw new Error('El nombre no puede quedar vacío');

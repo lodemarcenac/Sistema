@@ -202,10 +202,10 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script>window.APP_BUILD='2026-12-03.2';</script>
-<script src="sb-api.js?v=2026-12-03.2"></script>
-<script src="auth-guard.js?v=2026-12-03.2"></script>
-<script src="nav.js?v=2026-12-03.2"></script>
+<script>window.APP_BUILD='2026-12-04.1';</script>
+<script src="sb-api.js?v=2026-12-04.1"></script>
+<script src="auth-guard.js?v=2026-12-04.1"></script>
+<script src="nav.js?v=2026-12-04.1"></script>
 <script>
 var sb = window.sbClient;
 var PRODS = {};   // codigo -> {..., precio:{lista:val}}
@@ -395,6 +395,14 @@ async function editarMargen(cod,val){
   if(!r.ok){ toast('Error: '+r.error,'error'); return; }
   if(PRODS[cod]) PRODS[cod].margenOverride=(val===''?null:Number(val));
   toast('Margen actualizado');
+}
+// Marca/desmarca un producto como "encargable" (se puede vender por seña/encargo).
+async function editarEncargable(cod,val){
+  if(sinPermiso('productos.editar_precio','No tenés permiso para editar productos')){ render(); return; }
+  var r=await window.sp('setEncargableProducto',{codigo:cod,encargable:!!val});
+  if(!r.ok){ toast('Error: '+r.error,'error'); render(); return; }
+  if(PRODS[cod]) PRODS[cod].encargable=!!val;
+  toast(val?'Producto marcado como encargable':'Producto ya no es encargable');
 }
 // Estima el precio Minorista desde costo × margen (margen del producto o de la categoría).
 function sugerirAlta(force){
@@ -763,7 +771,7 @@ function render(){
   document.getElementById('vacio').hidden = codes.length>0;
 
   var thead='<tr><th>Código</th><th>Nombre</th><th>Categoría</th><th>Tipo</th><th class="num">Costo</th><th class="num" title="Margen puntual: pisa el de la categoría (vacío = usa el de la categoría)">Margen %</th>'+
-    LISTAS.map(function(l){ return '<th class="num">'+l+'</th>'; }).join('')+'<th>Estado</th></tr>';
+    LISTAS.map(function(l){ return '<th class="num">'+l+'</th>'; }).join('')+'<th title="Marcá los productos que se pueden vender por seña/encargo">📦 Encargo</th><th>Estado</th></tr>';
   document.getElementById('thead').innerHTML=thead;
 
   document.getElementById('tbody').innerHTML = codes.map(function(cod){
@@ -792,6 +800,7 @@ function render(){
         }
         return '<td class="num"><input class="cell" type="number" step="0.01" value="'+val+'" '+('onchange="'+handler+'"')+'></td>';
       }).join('')+
+      '<td style="text-align:center;"><input type="checkbox" title="Se puede vender por seña/encargo" '+(p.encargable?'checked':'')+' onchange="editarEncargable(\''+cod+'\',this.checked)"></td>'+
       '<td class="acc-col">'+(p.activo===false?'Inactivo':'Activo')+
         '<button class="mini-btn" onclick="toggleActivo(\''+cod+'\')">'+(p.activo===false?'Reactivar':'Baja')+'</button>'+
         '<button class="x-btn" title="Borrar definitivamente" onclick="eliminarProductoUI(\''+cod+'\')">✕</button></td></tr>';
