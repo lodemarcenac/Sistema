@@ -57,7 +57,7 @@
           <p class="muted" style="margin-bottom:10px;">No hay caja abierta en este local. Abrí una para empezar el turno.</p>
           <div class="abm-nueva">
             <div><label>Cajero</label><input id="ab-cajero" placeholder="Nombre"></div>
-            <div><label>Monto de apertura</label><input id="ab-monto" type="number" step="0.01" value="0"></div>
+            <div><label>Monto de apertura</label><input id="ab-monto" type="text" inputmode="decimal" value="0" oninput="fmtMilesInput(this)"></div>
             <button class="btn" onclick="abrirCajaUI()">Abrir caja</button>
           </div>
         </div>
@@ -76,14 +76,14 @@
           <hr style="border:none;border-top:1px solid var(--line);margin:12px 0;">
           <div class="muted" style="font-weight:600;margin-bottom:4px;">A completar para el cierre</div>
           <div class="abm-nueva">
-            <div><label>Caja chica (efectivo para operar mañana)</label><input id="ci-queda" type="number" step="0.01" oninput="calcCierre()"></div>
-            <div><label>Caja guardada (efectivo guardado / a retirar)</label><input id="ci-reserva" type="number" step="0.01" oninput="calcCierre()"></div>
+            <div><label>Caja chica (efectivo para operar mañana)</label><input id="ci-queda" type="text" inputmode="decimal" oninput="fmtMilesInput(this);calcCierre()"></div>
+            <div><label>Caja guardada (efectivo guardado / a retirar)</label><input id="ci-reserva" type="text" inputmode="decimal" oninput="fmtMilesInput(this);calcCierre()"></div>
           </div>
           <div class="tot-row big" style="margin-top:6px;"><span>Caja total (chica + guardada)</span><span id="ci-cajatotal">$0</span></div>
           <div class="tot-row"><span>Efectivo — contra lo esperado</span><span id="ci-dif" class="dif">—</span></div>
 
           <div style="margin-top:10px;"><label>Cierre de la terminal POS (total tarjeta / QR según el lote)</label>
-            <input id="ci-posnet" type="number" step="0.01" oninput="calcCierre()" style="width:160px;margin-left:6px;padding:5px 8px;border:1px solid var(--border-inp);border-radius:var(--radius-sm);"></div>
+            <input id="ci-posnet" type="text" inputmode="decimal" oninput="fmtMilesInput(this);calcCierre()" style="width:160px;margin-left:6px;padding:5px 8px;border:1px solid var(--border-inp);border-radius:var(--radius-sm);"></div>
           <div class="tot-row"><span id="ci-posnet-dif-lbl">Clover — contra lo esperado</span><span id="ci-posnet-dif" class="dif">—</span></div>
 
           <hr style="border:none;border-top:1px solid var(--line);margin:12px 0;">
@@ -100,7 +100,7 @@
         <p class="muted" style="font-size:.82rem;margin-bottom:8px;">Fondo persistente del local. Acá se depositan los cierres y de acá salen los pagos que marcás como "reserva".</p>
         <div class="tot-row"><span>Saldo actual</span><span class="saldo" id="rv-saldo">$0</span></div>
         <div class="abm-nueva" style="margin-top:10px;">
-          <div><label>Monto</label><input id="rv-monto" type="number" step="0.01"></div>
+          <div><label>Monto</label><input id="rv-monto" type="text" inputmode="decimal" oninput="fmtMilesInput(this)"></div>
           <div><label>Concepto</label><input id="rv-concepto" placeholder="Detalle"></div>
         </div>
         <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;"><button class="btn-sec" onclick="movReservaUI('ingreso')">+ Sumar monto</button><button class="btn-sec" onclick="movReservaUI('egreso')">− Restar monto</button><button class="btn-sec" onclick="retirarTodoUI()" style="margin-left:auto;color:var(--bad);border-color:#f0c9c9;">Retirar todo → $0</button></div>
@@ -117,10 +117,10 @@
 <div class="toast-c" id="toast-c"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script>window.APP_BUILD='2026-12-04.2';</script>
-<script src="sb-api.js?v=2026-12-04.2"></script>
-<script src="auth-guard.js?v=2026-12-04.2"></script>
-<script src="nav.js?v=2026-12-04.2"></script>
+<script>window.APP_BUILD='2026-12-04.4';</script>
+<script src="sb-api.js?v=2026-12-04.4"></script>
+<script src="auth-guard.js?v=2026-12-04.4"></script>
+<script src="nav.js?v=2026-12-04.4"></script>
 <script>
 var sb=window.sbClient;
 var SUCS=[], sucActual='', cajaActual=null;
@@ -209,18 +209,18 @@ function calcCierre(){
   var lbl=document.getElementById('ci-posnet-dif-lbl');
   if(lbl) lbl.textContent='Clover — informado vs ventas del sistema';
   var chicaStr=document.getElementById('ci-queda').value, guardStr=document.getElementById('ci-reserva').value, posStr=document.getElementById('ci-posnet').value;
-  var chica=Number(chicaStr)||0, guardada=Number(guardStr)||0;
+  var chica=window.parseMiles(chicaStr), guardada=window.parseMiles(guardStr);
   var cajaTotal=+(chica+guardada).toFixed(2);
   document.getElementById('ci-cajatotal').textContent=fmt$(cajaTotal);
   var hayCaja=(chicaStr!=='' || guardStr!==''), hayPos=(posStr!=='');
   var efDif=cajaTotal-espEf;
-  var posDif=hayPos?((Number(posStr)||0)-benchPos):0;
+  var posDif=hayPos?(window.parseMiles(posStr)-benchPos):0;
   pintarDif(document.getElementById('ci-dif'), efDif, hayCaja);
   pintarDif(document.getElementById('ci-posnet-dif'), posDif, hayPos);
   pintarDif(document.getElementById('ci-dif-neta'), efDif+posDif, (hayCaja||hayPos));
 }
 async function abrirCajaUI(){
-  var r=await window.sp('abrirCaja',{ sucursal:sucActual, cajero:document.getElementById('ab-cajero').value.trim(), apertura:document.getElementById('ab-monto').value });
+  var r=await window.sp('abrirCaja',{ sucursal:sucActual, cajero:document.getElementById('ab-cajero').value.trim(), apertura:window.parseMiles(document.getElementById('ab-monto').value) });
   if(!r.ok){ toast('Error: '+r.error,'error'); return; }
   toast(r.yaAbierta?('Ya había una caja abierta ('+(r.cajero||'otra PC')+') en este local'):'Caja abierta');
   document.getElementById('ab-cajero').value=(window.PERM&&(window.PERM.nombre||window.PERM.usuario||window.PERM.email))||''; document.getElementById('ab-monto').value='0'; cargarCaja();
@@ -228,12 +228,12 @@ async function abrirCajaUI(){
 async function cerrarCajaUI(){
   var chicaStr=document.getElementById('ci-queda').value, guardStr=document.getElementById('ci-reserva').value;
   if(chicaStr==='' && guardStr===''){ toast('Completá la caja chica y la caja guardada','error'); return; }
-  var chica=Number(chicaStr)||0, guardada=Number(guardStr)||0; var cajaTotal=+(chica+guardada).toFixed(2);
+  var chica=window.parseMiles(chicaStr), guardada=window.parseMiles(guardStr); var cajaTotal=+(chica+guardada).toFixed(2);
   if(!confirm('¿Cerrar la caja del local? (es la caja COMPARTIDA; si hay otra PC vendiendo, queda sin caja abierta)\n\nCaja chica (mañana): '+fmt$(chica)+'\nCaja guardada (a retirar): '+fmt$(guardada)+'\nCaja total: '+fmt$(cajaTotal))) return;
   var posInfStr=document.getElementById('ci-posnet').value;
   var r=await window.sp('cerrarCaja',{ id:cajaActual.id, contado:cajaTotal, queda:chica, reserva:guardada,
     cloverSistema:(cajaActual.posnet!=null?cajaActual.posnet:null),
-    cloverInformado:(posInfStr!==''?Number(posInfStr):null),
+    cloverInformado:(posInfStr!==''?window.parseMiles(posInfStr):null),
     cloverApi:(cajaActual.cloverAuto!=null?cajaActual.cloverAuto:null) });
   if(!r.ok){ toast('Error: '+r.error,'error'); return; }
   toast('Caja cerrada — diferencia '+fmt$(r.diferencia)); cargarTodo();
@@ -250,7 +250,7 @@ async function cargarReserva(){
   }).join('') || '<tr><td colspan="4" class="muted">Sin movimientos.</td></tr>';
 }
 async function movReservaUI(tipo){
-  var monto=document.getElementById('rv-monto').value; if(!(Number(monto)>0)){ toast('Poné un monto','error'); return; }
+  var monto=window.parseMiles(document.getElementById('rv-monto').value); if(!(monto>0)){ toast('Poné un monto','error'); return; }
   var r=await window.sp('movReserva',{ sucursal:sucActual, tipo:tipo, monto:monto, concepto:document.getElementById('rv-concepto').value.trim() });
   if(!r.ok){ toast('Error: '+r.error,'error'); return; }
   document.getElementById('rv-monto').value=''; document.getElementById('rv-concepto').value=''; toast(tipo==='ingreso'?'Saldo aumentado':'Saldo descontado'); cargarReserva();

@@ -182,6 +182,7 @@
             <div class="tot-row"><span>Descuento general
               <input id="desc" type="number" step="1" min="0" max="100" value="0" style="width:52px;padding:3px 5px;margin:0 0 0 4px;border:1px solid var(--border-inp);border-radius:5px;" oninput="render()"> %</span>
               <span id="t-desc">-$0</span></div>
+            <div class="tot-row" id="t-sena-row" style="display:none;"><span>📦 Seña ya pagada</span><span id="t-sena">-$0</span></div>
           </div>
           <div class="card">
             <label class="mini">Forma de pago</label>
@@ -238,15 +239,15 @@
     <h3>📦 Encargos (señas) — <span id="enc-local" style="font-weight:600;"></span></h3>
     <div class="card" style="margin-bottom:12px;">
       <label class="mini">Tomar una seña (anticipo)</label>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin-top:6px;">
-        <div style="flex:1 1 180px;"><label class="mini">Producto</label><select id="en-prod" style="width:100%;"></select></div>
-        <div style="flex:1 1 150px;"><label class="mini">Cliente</label><input id="en-cli" placeholder="Nombre" autocomplete="off"></div>
-        <div style="flex:0 1 120px;"><label class="mini">Teléfono</label><input id="en-tel" placeholder="(opcional)" autocomplete="off"></div>
-        <div style="flex:0 1 140px;"><label class="mini">Fecha de retiro</label><input id="en-fecha" type="date"></div>
-        <div style="flex:0 1 110px;"><label class="mini">Seña $</label><input id="en-sena" type="number" step="0.01" min="0" placeholder="0"></div>
-        <div style="flex:0 1 140px;"><label class="mini">Forma de pago</label><select id="en-forma" style="width:100%;"></select></div>
-        <button class="btn" onclick="guardarSena()">Guardar seña</button>
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:6px;">
+        <div><label class="mini">Producto</label><select id="en-prod" style="width:100%;box-sizing:border-box;"></select></div>
+        <div><label class="mini">Cliente</label><input id="en-cli" placeholder="Nombre" autocomplete="off" style="width:100%;box-sizing:border-box;"></div>
+        <div><label class="mini">Teléfono</label><input id="en-tel" placeholder="(opcional)" autocomplete="off" style="width:100%;box-sizing:border-box;"></div>
+        <div><label class="mini">Fecha de retiro</label><input id="en-fecha" type="date" style="width:100%;box-sizing:border-box;"></div>
+        <div><label class="mini">Seña $</label><input id="en-sena" type="text" inputmode="decimal" placeholder="0" oninput="fmtMilesInput(this)" style="width:100%;box-sizing:border-box;"></div>
+        <div><label class="mini">Forma de pago</label><select id="en-forma" style="width:100%;box-sizing:border-box;"></select></div>
       </div>
+      <div style="margin-top:10px;"><button class="btn" onclick="guardarSena()">Guardar seña</button></div>
       <div class="muted" id="en-caja-aviso" style="margin-top:6px;"></div>
     </div>
     <div class="muted" id="en-info" style="margin-bottom:6px;">Pendientes de retiro</div>
@@ -259,13 +260,13 @@
   <div class="box">
     <h3>📦 Retirar encargo</h3>
     <div class="muted" id="rt-sub" style="margin-bottom:10px;"></div>
-    <div id="rt-cant-wrap" style="margin-bottom:8px;"><label class="mini" id="rt-cant-lbl">Kg</label><input id="rt-cant" type="number" step="0.001" min="0" placeholder="0" oninput="recalcRetiro()"></div>
-    <div style="margin-bottom:8px;"><label class="mini">Precio unitario</label><input id="rt-unit" type="number" step="0.01" min="0" placeholder="0" oninput="recalcRetiro()"></div>
-    <div style="margin-bottom:8px;"><label class="mini">Total</label><input id="rt-total" type="number" step="0.01" min="0" placeholder="0" oninput="recalcSaldo()"></div>
+    <div id="rt-cant-wrap" style="margin-bottom:8px;"><label class="mini" id="rt-cant-lbl">Kg</label><input id="rt-cant" type="number" step="0.001" min="0" placeholder="0" oninput="recalcRetiro()" style="width:100%;box-sizing:border-box;"></div>
+    <div style="margin-bottom:8px;"><label class="mini">Precio unitario</label><input id="rt-unit" type="text" inputmode="decimal" placeholder="0" oninput="fmtMilesInput(this);recalcRetiro()" style="width:100%;box-sizing:border-box;"></div>
+    <div style="margin-bottom:8px;"><label class="mini">Total</label><input id="rt-total" type="text" inputmode="decimal" placeholder="0" oninput="fmtMilesInput(this);recalcSaldo()" style="width:100%;box-sizing:border-box;"></div>
     <div class="tot-row" style="margin-top:6px;"><span>Seña ya pagada</span><span id="rt-sena">$0</span></div>
     <div class="tot-row big"><span>Saldo a cobrar</span><span id="rt-saldo">$0</span></div>
-    <div style="margin-top:8px;"><label class="mini">Forma de pago del saldo</label><select id="rt-forma" style="width:100%;"></select></div>
-    <div class="acts" style="margin-top:12px;"><button class="btn-sec" onclick="document.getElementById('ov-retiro').hidden=true">Cancelar</button><button class="btn" id="rt-btn" onclick="confirmarRetiro()">Cobrar y entregar</button></div>
+    <div class="muted" style="margin-top:8px;">La forma de pago del saldo se elige al cobrar en Ventas. Así podés sumar más productos al mismo ticket antes de cobrar.</div>
+    <div class="acts" style="margin-top:12px;"><button class="btn-sec" onclick="document.getElementById('ov-retiro').hidden=true">Cancelar</button><button class="btn" id="rt-btn" onclick="pasarRetiroAVenta()">Agregar a la venta</button></div>
   </div>
 </div>
 
@@ -296,10 +297,10 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script>window.APP_BUILD='2026-12-04.2';</script>
-<script src="sb-api.js?v=2026-12-04.2"></script>
-<script src="auth-guard.js?v=2026-12-04.2"></script>
-<script src="nav.js?v=2026-12-04.2"></script>
+<script>window.APP_BUILD='2026-12-04.4';</script>
+<script src="sb-api.js?v=2026-12-04.4"></script>
+<script src="auth-guard.js?v=2026-12-04.4"></script>
+<script src="nav.js?v=2026-12-04.4"></script>
 <script>
 // Celular: Ventas queda en modo "solo consulta" (ver historial). No se puede vender desde el cel.
 (function(){ try{ if(window.matchMedia('(max-width:760px),(hover:none) and (pointer:coarse)').matches){ (document.body||document.documentElement).classList.add('solo-hist'); } }catch(e){} })();
@@ -324,6 +325,8 @@ var pmActivo=null;   // en modo simple: método elegido (recibe el total)
 var modoMixto=false; // pago mixto: varias formas con montos a mano
 
 function fmt$(n){ return '$'+Math.round(Number(n)||0).toLocaleString('es-AR'); }
+// Número con separador de miles para precargar un campo de plata (sin $). Vacío si es 0/nulo.
+function milesStr(n){ if(n==null||n===''||Number(n)===0) return ''; return Number(n).toLocaleString('es-AR',{maximumFractionDigits:2}); }
 function toast(msg,tipo){ var c=document.getElementById('toast-c'); var e=document.createElement('div'); e.className='toast'+(tipo?' '+tipo:''); e.textContent=msg; c.appendChild(e); setTimeout(function(){ e.remove(); },2600); }
 
 // ---- LOGIN ----
@@ -484,6 +487,7 @@ function precioBase(cod){
 }
 // Reevalúa el renglón con peso/cantidad y descuento ACTUALES. {precio,unit,oferta,paqueteFijo,precioLista,brutoLinea}
 function calcLinea(it){
+  if(it.esEncargo){ var te=+(Number(it.precio)||0).toFixed(2); var uk=Number(it.precioKg)||0; return { unit:uk, bruto:te, precio:te, oferta:'encargo', paqueteFijo:false, precioLista:uk }; }
   if(it.esCombo){ var dc=Number(it.descPct)||0; var brc=+(Number(it.precio)||0).toFixed(2); return { unit:brc, bruto:brc, precio:+(brc*(1-dc/100)).toFixed(2), oferta:'combo', paqueteFijo:false, precioLista:brc }; }
   var p=PRODS[it.cod]||{}; var base=precioBase(it.cod); var d=Number(it.descPct)||0; var out;
   if((p.tipo||'pesable')==='pesable'){
@@ -574,7 +578,7 @@ function agregar(cod,opts){
   carrito.push({ cod:cod, nombre:p.nombre||cod, tipo:(p.tipo||'pesable'), categoria:p.categoria||'', marca:p.marca||'', peso:(opts.peso!=null?+Number(opts.peso).toFixed(3):null), cantidad:(opts.cantidad!=null?Number(opts.cantidad):(p.tipo==='unidad'?1:null)), descPct:0 });
   render();
 }
-function editarCant(i,val){ var it=carrito[i]; if(!it || it.esCombo) return; if(it.tipo==='pesable'){ it.peso=(val===''?0:+Number(val).toFixed(3)); } else { it.cantidad=(val===''?1:Math.max(1,Math.round(Number(val)||1))); } render(); }
+function editarCant(i,val){ var it=carrito[i]; if(!it || it.esCombo || it.esEncargo) return; if(it.tipo==='pesable'){ it.peso=(val===''?0:+Number(val).toFixed(3)); } else { it.cantidad=(val===''?1:Math.max(1,Math.round(Number(val)||1))); } render(); }
 function abrirCombos(){
   var cont=document.getElementById('combos-list');
   cont.innerHTML = COMBOS_CERR.length ? COMBOS_CERR.map(function(c){
@@ -591,7 +595,7 @@ function agregarCombo(id){
   carrito.push({ esCombo:true, comboId:id, nombre:c.nombre, precio:Number(c.precioCerrado)||0, descPct:0, componentes:componentes });
   document.getElementById('ov-combos').hidden=true; render(); toast('Combo agregado'); document.getElementById('scan').focus();
 }
-function editarDesc(i,val){ if(window.PERM && window.PERM.cargado && !window.PERM.puede('ventas.descuento')){ toast('No tenés permiso para hacer descuentos','error'); render(); return; } var it=carrito[i]; if(!it) return; var d=Number(val)||0; if(d<0)d=0; if(d>100)d=100; it.descPct=d; render(); }
+function editarDesc(i,val){ if(window.PERM && window.PERM.cargado && !window.PERM.puede('ventas.descuento')){ toast('No tenés permiso para hacer descuentos','error'); render(); return; } var it=carrito[i]; if(!it || it.esEncargo) return; var d=Number(val)||0; if(d<0)d=0; if(d>100)d=100; it.descPct=d; render(); }
 document.addEventListener('perm-listo', function(){
   if(window.PERM && !window.PERM.puede('ventas.descuento')){ var d=document.getElementById('desc'); if(d){ d.value=0; d.readOnly=true; d.title='Sin permiso para descuentos'; } render(); }
 });
@@ -604,6 +608,15 @@ function render(){
   else {
     tb.innerHTML=carrito.map(function(it,i){
       var c=calcLinea(it);
+      if(it.esEncargo){
+        var q=(it.tipo==='pesable')?((Number(it.peso)||0).toFixed(3)+' kg'):((Number(it.cantidad)||1)+' u');
+        return '<tr><td>📦 '+it.nombre+' <span class="cod">('+it.cod+')</span> <span class="badge-of" style="background:#eaf5ea;color:var(--good);">encargo · seña '+fmt$(it.sena)+'</span></td>'+
+          '<td class="muted">'+q+'</td>'+
+          '<td class="num">'+fmt$(c.unit)+(it.tipo==='pesable'?'/kg':'/u')+'</td>'+
+          '<td class="num muted">—</td>'+
+          '<td class="num">'+fmt$(c.precio)+'</td>'+
+          '<td><button class="x" onclick="quitar('+i+')">✕</button></td></tr>';
+      }
       if(it.esCombo){
         return '<tr><td>🎁 '+it.nombre+' <span class="badge-of" style="background:#f0e8fb;color:var(--purple)">combo</span></td>'+
           '<td class="muted">1 set</td>'+
@@ -626,14 +639,20 @@ function render(){
     }).join('');
   }
   var bruto=carrito.reduce(function(s,it){ return s+calcLinea(it).precio; },0);
+  // El descuento general NO toca los renglones de encargo (su precio queda fijado al pesar).
+  var brutoDesc=carrito.reduce(function(s,it){ return s+(it.esEncargo?0:calcLinea(it).precio); },0);
   var descPct=Number(document.getElementById('desc').value)||0;
-  var descMonto=+(bruto*descPct/100).toFixed(2);
-  var total=+(bruto-descMonto).toFixed(2);
+  var descMonto=+(brutoDesc*descPct/100).toFixed(2);
+  var total=+(bruto-descMonto).toFixed(2);           // total bruto de la venta (va al ticket)
+  var senas=senasCarrito();
+  var neto=+(total-senas).toFixed(2);                 // lo que realmente se cobra ahora
   document.getElementById('t-bruto').textContent=fmt$(bruto);
   document.getElementById('t-desc').textContent='-'+fmt$(descMonto);
-  document.getElementById('t-total').textContent=fmt$(total);
-  renderPagos(total);
+  var sr=document.getElementById('t-sena-row'); if(sr){ sr.style.display=(senas>0?'':'none'); var se=document.getElementById('t-sena'); if(se) se.textContent='-'+fmt$(senas); }
+  document.getElementById('t-total').textContent=fmt$(neto);
+  renderPagos(neto);
 }
+function senasCarrito(){ return carrito.reduce(function(s,it){ return s+(it.esEncargo?(Number(it.sena)||0):0); },0); }
 
 // ---- CLIENTE ----
 function onCliInput(){
@@ -694,7 +713,7 @@ function renderPagos(total){
     // MIXTO: cada forma con monto editable
     html+=disp.map(function(m){
       return '<div class="pm"><span class="pm-b" style="cursor:default;">'+m+'</span>'+
-        '<input type="number" step="0.01" placeholder="0" value="'+(pagosMonto[m]!=null&&pagosMonto[m]!==0?pagosMonto[m]:'')+'" onchange="setMonto(\''+m+'\',this.value)"></div>';
+        '<input type="text" inputmode="decimal" placeholder="0" value="'+milesStr(pagosMonto[m])+'" oninput="fmtMilesInput(this)" onchange="setMonto(\''+m+'\',this.value)"></div>';
     }).join('');
     html+='<button class="btn-sec" onclick="setMixto(false)" style="margin-top:2px;">◀ Pago simple</button>';
   }
@@ -702,6 +721,8 @@ function renderPagos(total){
   var pagado=disp.reduce(function(s,m){ return s+(Number(pagosMonto[m])||0); },0);
   var el=document.getElementById('falt'), btn=document.getElementById('btn-cobrar');
   if(!carrito.length){ el.textContent=''; btn.disabled=true; return; }
+  // Si la seña ya cubre todo el saldo, no hace falta elegir forma de pago.
+  if(total<=0.5 && senasCarrito()>0){ el.className='falt ok'; el.textContent='Cubierto por la seña ✓'; btn.disabled=false; return; }
   if(!modoMixto && !pmActivo){ el.className='falt bad'; el.textContent='Elegí la forma de pago'; btn.disabled=true; return; }
   btn.disabled=false;
   var falt=+(total-pagado).toFixed(2);
@@ -711,29 +732,34 @@ function renderPagos(total){
 }
 function elegirSimple(m){ pmActivo=(pmActivo===m?null:m); render(); }
 function setMixto(v){ modoMixto=v; pmActivo=null; pagosMonto={}; render(); }
-function setMonto(m,v){ pagosMonto[m]=(v===''?0:Number(v)); render(); }
-function totalActual(){ var bruto=carrito.reduce(function(s,it){ return s+calcLinea(it).precio; },0); var d=Number(document.getElementById('desc').value)||0; return +(bruto-bruto*d/100).toFixed(2); }
+function setMonto(m,v){ pagosMonto[m]=(v===''?0:window.parseMiles(v)); render(); }
+function totalActual(){ var bruto=carrito.reduce(function(s,it){ return s+calcLinea(it).precio; },0); var brutoDesc=carrito.reduce(function(s,it){ return s+(it.esEncargo?0:calcLinea(it).precio); },0); var d=Number(document.getElementById('desc').value)||0; return +(bruto-brutoDesc*d/100).toFixed(2); }
 
 // ---- COBRAR ----
 async function cobrar(){
   if(!carrito.length) return;
   if(!cajaOK){ toast('Tenés que abrir la caja del día para vender','error'); verificarCaja(); return; }
   evaluarCombos(); evaluarPromosForma();
-  var total=totalActual();
+  var total=totalActual();                 // total bruto de la venta (va al ticket)
+  var senas=senasCarrito();
+  var neto=+(total-senas).toFixed(2);       // saldo que realmente se cobra ahora
   var pagosLimpios=metodosDisponibles().filter(function(m){ return Number(pagosMonto[m])>0; }).map(function(m){ return {metodo:m, monto:+Number(pagosMonto[m]).toFixed(2), cta:esCta(m)}; });
-  // Venta GRATIS (total 0, p.ej. lista de precios en $0): no hay monto a cobrar, pero
-  // igual se registra con la forma de pago elegida (monto 0). Sin esto, el filtro >0
-  // descartaba la forma y saltaba "Elegí la forma de pago" aunque estuviera elegida.
-  if(!pagosLimpios.length && total<=0 && !modoMixto && pmActivo){
-    pagosLimpios=[{metodo:pmActivo, monto:0, cta:esCta(pmActivo)}];
+  if(neto>0.5){
+    if(!pagosLimpios.length){ toast('Elegí la forma de pago','error'); return; }   // sin forma de pago no se cobra
+    var cobrado=pagosLimpios.reduce(function(s,p){return s+p.monto;},0);
+    if(cobrado + 0.5 < neto){ toast('El pago no cubre el saldo a cobrar','error'); return; }
+  } else {
+    // Nada que cobrar ahora: venta gratis (total 0) o saldo cubierto por la seña.
+    if(!pagosLimpios.length && senas<=0 && !modoMixto && pmActivo){ pagosLimpios=[{metodo:pmActivo, monto:0, cta:esCta(pmActivo)}]; }
+    if(!pagosLimpios.length && senas<=0){ toast('Elegí la forma de pago','error'); return; }
   }
-  if(!pagosLimpios.length){ toast('Elegí la forma de pago','error'); return; }   // sin forma de pago no se cobra (ya no asume Efectivo)
-  var pagado=pagosLimpios.reduce(function(s,p){return s+p.monto;},0);
-  if(pagado + 0.5 < total){ toast('El pago no cubre el total','error'); return; }
   var hayCta=pagosLimpios.some(function(p){ return p.cta; });
   if(hayCta && !clienteActual.realId){ toast('Cuenta corriente necesita un cliente','error'); return; }
+  // La seña ya cobrada entra como renglón de pago "Seña" (la caja no la recuenta: no es efectivo del día).
+  if(senas>0) pagosLimpios.push({metodo:'Seña', monto:+Number(senas).toFixed(2), cta:false});
 
   var bruto=carrito.reduce(function(s,it){ return s+calcLinea(it).precio; },0);
+  var brutoDesc=carrito.reduce(function(s,it){ return s+(it.esEncargo?0:calcLinea(it).precio); },0);
   var descPct=Number(document.getElementById('desc').value)||0;
   var pesoTotal=carrito.reduce(function(s,it){ return s+(Number(it.peso)||0); },0);
   var items=carrito.filter(function(it){ return !it.esCombo; }).map(function(it){ var c=calcLinea(it); return {
@@ -750,14 +776,25 @@ async function cobrar(){
     sucursal:sucActual,
     cliente_id:clienteActual.realId||null, cliente_nombre:(clienteActual.esCF?'Consumidor final':clienteActual.nombre),
     lista:clienteActual.lista||baseName,
-    forma_pago:pagosLimpios.map(function(p){return p.metodo;}).join('+'),
+    forma_pago:(pagosLimpios.filter(function(p){return p.metodo!=='Seña';}).map(function(p){return p.metodo;}).join('+')||'Seña'),
     es_cta:hayCta,
-    total_bruto:+bruto.toFixed(2), descuento_pct:descPct, descuento_monto:+(bruto*descPct/100).toFixed(2),
+    total_bruto:+bruto.toFixed(2), descuento_pct:descPct, descuento_monto:+(brutoDesc*descPct/100).toFixed(2),
     total:total, peso_total:+pesoTotal.toFixed(3), cant_items:carrito.length,
     items:items, combos:combos, pagos:pagosLimpios,
     uuid:uuidGen()
   };
+  var encargoIds=carrito.filter(function(it){ return it.esEncargo; }).map(function(it){ return it.encargoId; });
   var btn=document.getElementById('btn-cobrar'); btn.disabled=true; btn.textContent='Procesando…';
+  if(encargoIds.length){
+    // Venta con retiro de encargo(s): registra la venta y marca el/los encargo(s) entregado(s).
+    // Necesita conexión (no hay camino offline para el linkeo del encargo).
+    if(!navigator.onLine){ btn.disabled=false; btn.textContent='Cobrar'; toast('El retiro de encargos necesita conexión','error'); return; }
+    var re=await window.sp('retirarEncargo',{ encargoIds:encargoIds, venta:venta });
+    btn.disabled=false; btn.textContent='Cobrar';
+    if(!re.ok){ toast('Error al registrar: '+(re.error||'?'),'error'); return; }
+    mostrarOk(re,venta,pagosLimpios);
+    return;
+  }
   if(!navigator.onLine){ btn.disabled=false; btn.textContent='Cobrar'; cobrarOffline(venta,pagosLimpios); return; }
   var r=await window.sp('registrarVenta',{venta:venta});
   btn.disabled=false; btn.textContent='Cobrar';
@@ -813,7 +850,7 @@ async function guardarSena(){
   if(!cajaOK){ toast('Abrí la caja del día para tomar señas','error'); return; }
   var cod=document.getElementById('en-prod').value; if(!cod){ toast('Elegí un producto encargable','error'); return; }
   var cli=(document.getElementById('en-cli').value||'').trim(); if(!cli){ toast('Poné el nombre del cliente','error'); return; }
-  var sena=Number(document.getElementById('en-sena').value)||0; if(sena<=0){ toast('Poné el monto de la seña','error'); return; }
+  var sena=window.parseMiles(document.getElementById('en-sena').value); if(sena<=0){ toast('Poné el monto de la seña','error'); return; }
   var forma=document.getElementById('en-forma').value||'Efectivo';
   var r=await window.sp('crearEncargo',{ sucursal:sucActual, codigo:cod, productoNombre:(PRODS[cod]?PRODS[cod].nombre:cod),
     clienteNombre:cli, clienteTel:(document.getElementById('en-tel').value||'').trim(),
@@ -832,52 +869,46 @@ function abrirRetiro(id){
   document.getElementById('rt-cant-lbl').textContent=pesable?'Kg':'Cantidad';
   var cantEl=document.getElementById('rt-cant'); cantEl.step=pesable?'0.001':'1'; cantEl.value='';
   var unit=(PRODS[e.codigo] && PRODS[e.codigo].precio && PRODS[e.codigo].precio[baseName]) ? PRODS[e.codigo].precio[baseName] : '';
-  document.getElementById('rt-unit').value=unit||'';
+  var unitEl=document.getElementById('rt-unit'); unitEl.value=(unit||''); fmtMilesInput(unitEl);
   document.getElementById('rt-total').value='';
   document.getElementById('rt-sena').textContent=fmt$(e.sena);
   document.getElementById('rt-saldo').textContent=fmt$(0);
-  document.getElementById('rt-forma').innerHTML=optsFormas(e.formaSena||'Efectivo');
   document.getElementById('ov-retiro').hidden=false;
 }
 function recalcRetiro(){
   var cant=Number(document.getElementById('rt-cant').value)||0;
-  var unit=Number(document.getElementById('rt-unit').value)||0;
-  if(cant>0 && unit>0){ var t=cant*unit; if(RT_ENC && RT_ENC.tipo!=='unidad'){ t=Math.round(t); } document.getElementById('rt-total').value=+Number(t).toFixed(2); }
+  var unit=window.parseMiles(document.getElementById('rt-unit').value);
+  if(cant>0 && unit>0){ var t=cant*unit; if(RT_ENC && RT_ENC.tipo!=='unidad'){ t=Math.round(t); } var te=document.getElementById('rt-total'); te.value=+Number(t).toFixed(2); fmtMilesInput(te); }
   recalcSaldo();
 }
 function recalcSaldo(){
-  var total=Number(document.getElementById('rt-total').value)||0;
+  var total=window.parseMiles(document.getElementById('rt-total').value);
   var sena=RT_ENC?Number(RT_ENC.sena)||0:0;
   var saldo=+(total-sena).toFixed(2);
   document.getElementById('rt-saldo').textContent=fmt$(saldo<0?0:saldo);
 }
-async function confirmarRetiro(){
+// Nuevo flujo: el retiro NO cobra acá. Arma el renglón del encargo (producto a su total,
+// con la seña ya pagada) y lo pasa al carrito de Ventas. El cajero puede sumar más
+// productos y recién al Cobrar elige la forma de pago del saldo. Ver cobrar().
+function pasarRetiroAVenta(){
   if(!RT_ENC) return;
-  if(!cajaOK){ toast('Abrí la caja del día','error'); return; }
   var e=RT_ENC, pesable=(e.tipo!=='unidad');
   var cant=Number(document.getElementById('rt-cant').value)||0;
-  var unit=Number(document.getElementById('rt-unit').value)||0;
-  var total=Number(document.getElementById('rt-total').value)||0;
+  var unit=window.parseMiles(document.getElementById('rt-unit').value);
+  var total=window.parseMiles(document.getElementById('rt-total').value);
+  if(cant<=0){ toast(pesable?'Poné los kilos del producto':'Poné la cantidad','error'); return; }
   if(total<=0){ toast('Poné el total del producto','error'); return; }
   var sena=Number(e.sena)||0;
-  if(total<sena){ toast('El total es menor que la seña. Anulá y devolvé la diferencia a mano.','error'); return; }
-  var saldo=+(total-sena).toFixed(2);
-  var forma=document.getElementById('rt-forma').value||'Efectivo';
-  var item={ codigo:e.codigo, nombre:e.producto, categoria:e.categoria, marca:e.marca, tipo:(pesable?'pesable':'unidad'),
-    peso:(pesable?(cant||0):null), precio_kg:(pesable?(unit||null):null), precio:total,
-    cantidad:(pesable?1:(cant||1)), precio_lista:(unit||null), descuento_pct:0 };
-  var pagos=[]; if(sena>0) pagos.push({metodo:'Seña', monto:sena}); if(saldo>0) pagos.push({metodo:forma, monto:saldo});
-  var venta={ sucursal:sucActual, cliente_id:null, cliente_nombre:(e.cliente||'Consumidor final'), lista:baseName,
-    forma_pago:forma, es_cta:false, total_bruto:total, descuento_pct:0, descuento_monto:0, total:total,
-    peso_total:(pesable?(cant||0):0), cant_items:1, items:[item], combos:[], pagos:pagos, uuid:uuidGen() };
-  var btn=document.getElementById('rt-btn'); btn.disabled=true; btn.textContent='Procesando…';
-  var r=await window.sp('retirarEncargo',{ encargoId:e.id, venta:venta });
-  btn.disabled=false; btn.textContent='Cobrar y entregar';
-  if(!r.ok){ toast('Error: '+(r.error||'?'),'error'); return; }
+  if(total<sena){ toast('El total es menor que la seña. Anulá el encargo y devolvé la diferencia a mano.','error'); return; }
+  if(carrito.some(function(it){ return it.esEncargo && it.encargoId===e.id; })){ toast('Ese encargo ya está en la venta','error'); return; }
+  carrito.push({ esEncargo:true, encargoId:e.id, cod:e.codigo, nombre:e.producto, categoria:e.categoria, marca:e.marca,
+    tipo:(pesable?'pesable':'unidad'), peso:(pesable?(cant||0):null), cantidad:(pesable?1:(cant||1)),
+    precioKg:(unit||0), precio:+Number(total).toFixed(2), sena:sena, cliente:(e.cliente||'') });
   document.getElementById('ov-retiro').hidden=true; RT_ENC=null;
-  toast('Encargo entregado');
-  mostrarOk(r, venta, pagos);
-  cargarPendientes(); verificarCaja();
+  document.getElementById('ov-encargos').hidden=true;
+  render();
+  toast('Encargo agregado — saldo a cobrar '+fmt$(+(total-sena).toFixed(2)));
+  document.getElementById('scan').focus();
 }
 function abrirAnular(id){
   var e=ENCARGOS_PEND.filter(function(x){ return x.id===id; })[0]; if(!e) return;

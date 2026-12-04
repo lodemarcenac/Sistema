@@ -796,13 +796,15 @@
       if(r.error){ if(/function|does not exist|schema cache|could not find/i.test(r.error.message||'')) return {ok:false, error:'Falta correr encargos_rpc.sql en Supabase.'}; throw r.error; }
       return r.data||{ok:true};
     },
-    // ENCARGOS: retirar. Recibe la venta (igual que registrarVenta) + encargo_id.
+    // ENCARGOS: retirar. Recibe la venta (igual que registrarVenta) + el/los encargo(s)
+    // a entregar en ese ticket (encargoIds[] o encargoId). Registra la venta y los cierra.
     retirarEncargo: async function(p){
       var v=p.venta||{}; var m=await sucIdMap();
       if(!v.sucursal_id && (v.sucursal||v.sucursal_nombre)){ v.sucursal_id=m[v.sucursal||v.sucursal_nombre]||null; }
       if(!v.sucursal_id) throw new Error('No se pudo resolver la sucursal de la venta');
       if(!v.lista_id && v.lista){ var lm=await listaIdMap(); v.lista_id=lm[v.lista]||null; }
-      var r=await sb.rpc('encargo_retirar',{p:{ encargo_id:p.encargoId, venta:v }});
+      var ids=(p.encargoIds&&p.encargoIds.length)?p.encargoIds:(p.encargoId!=null?[p.encargoId]:[]);
+      var r=await sb.rpc('encargo_retirar',{p:{ encargo_ids:ids, encargo_id:(ids.length===1?ids[0]:null), venta:v }});
       if(r.error){ if(/function|does not exist|schema cache|could not find/i.test(r.error.message||'')) return {ok:false, error:'Falta correr encargos_rpc.sql en Supabase.'}; throw r.error; }
       return r.data||{ok:true};
     },

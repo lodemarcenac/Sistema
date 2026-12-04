@@ -155,6 +155,24 @@
   function enhanceAllPw(root){ try{ (root||document).querySelectorAll('input[type="password"]').forEach(enhancePwField); }catch(e){} }
   window.enhanceAllPw=enhanceAllPw;
 
+  // ---- Montos de plata con separador de miles mientras se tipea (ej. 1.250.000) ----
+  // Unificado para todo el sistema. Los campos de plata usan:
+  //   type="text" inputmode="decimal" oninput="fmtMilesInput(this)"
+  // y se leen con parseMiles(el.value). Para precargar: el.value=String(n); fmtMilesInput(el);
+  if(!window.fmtMilesInput){
+    window.fmtMilesInput=function(el){
+      var raw=String(el.value||''); var neg=/^\s*-/.test(raw);
+      var coma=raw.indexOf(','); var dec='';
+      if(coma>=0){ dec=','+raw.slice(coma+1).replace(/[^0-9]/g,''); raw=raw.slice(0,coma); }
+      var ent=raw.replace(/[^0-9]/g,'');
+      var out=ent?Number(ent).toLocaleString('es-AR'):(dec?'0':'');
+      el.value=(neg&&out?'-':'')+out+dec;
+    };
+  }
+  if(!window.parseMiles){
+    window.parseMiles=function(str){ if(str==null) return 0; var s=String(str).replace(/\./g,'').replace(/,/g,'.').replace(/[^0-9.\-]/g,''); return Number(s)||0; };
+  }
+
   document.addEventListener('DOMContentLoaded', function(){
     relabelLogin();
     enhanceAllPw();
