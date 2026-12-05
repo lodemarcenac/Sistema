@@ -106,9 +106,13 @@
     },
 
     getCategoriasFull: async function(){
-      var r=await sb.from('categorias').select('nombre,margen_pct,plus_remito_pct').order('nombre');
-      if(r.error) throw r.error;
-      return {ok:true, categorias:(r.data||[]).map(function(c){ return { nombre:c.nombre, margen:(c.margen_pct==null?'':Number(c.margen_pct)), plusRemito:(c.plus_remito_pct==null?'':Number(c.plus_remito_pct)) }; })};
+      var r=await sb.from('categorias').select('nombre,margen_pct,plus_remito_pct,codigo_desde,codigo_hasta').order('nombre');
+      if(r.error && /column|does not exist|schema cache|could not find/i.test(r.error.message||'')){
+        r=await sb.from('categorias').select('nombre,margen_pct,plus_remito_pct').order('nombre');
+        if(!r.error) return {ok:true, categorias:(r.data||[]).map(function(c){ return { nombre:c.nombre, margen:(c.margen_pct==null?'':Number(c.margen_pct)), plusRemito:(c.plus_remito_pct==null?'':Number(c.plus_remito_pct)), codigoDesde:'', codigoHasta:'' }; })};
+      }
+      if(!r.error) return {ok:true, categorias:(r.data||[]).map(function(c){ return { nombre:c.nombre, margen:(c.margen_pct==null?'':Number(c.margen_pct)), plusRemito:(c.plus_remito_pct==null?'':Number(c.plus_remito_pct)), codigoDesde:(c.codigo_desde==null?'':Number(c.codigo_desde)), codigoHasta:(c.codigo_hasta==null?'':Number(c.codigo_hasta)) }; })};
+      throw r.error;
     },
 
     getMargenesCategorias: async function(){
@@ -899,10 +903,34 @@
     // --- CATEGORÍAS ---
     guardarCategoria: async function(p){
       var nombre=String(p.nombre||'').trim(); if(!nombre) throw new Error('Falta el nombre');
-      var payload={ margen_pct:(p.margen===''||p.margen==null?null:Number(p.margen)), plus_remito_pct:(p.plusRemito===''||p.plusRemito==null?null:Number(p.plusRemito)) };
-      var ex=await sb.from('categorias').select('id').eq('nombre',nombre).maybeSingle();
-      if(ex.data){ var r=await sb.from('categorias').update(payload).eq('nombre',nombre); if(r.error) throw r.error; }
-      else { payload.nombre=nombre; var r2=await sb.from('categorias').insert(payload); if(r2.error) throw r2.error; _catId=null; }
+      var base={ margen_pct:(p.margen===''||p.margen==null?null:Number(p.margen)), plus_remito_pct:(p.plusRemito===''||p.plusRemito==null?null:Number(p.plusRemito)) };
+      var extra={};
+      if(p.codigoDesde!==undefined) extra.codigo_desde=(p.codigoDesde===''||p.codigoDesde==null?null:Math.round(Number(p.codigoDesde)));
+      if(p.codigoHasta!==undefined) extra.codigo_hasta=(p.codigoHasta===''||p.codigoHasta==null?null:Math.round(Number(p.codigoHasta)));
+      async function doSave(pl){
+        var ex=await sb.from('categorias').select('id').eq('nombre',nombre).maybeSingle();
+        if(ex.data){ return await sb.from('categorias').update(pl).eq('nombre',nombre); }
+        var ins=Object.assign({}, pl, {nombre:nombre}); var r2=await sb.from('categorias').insert(ins); if(!r2.error) _catId=null; return r2;
+      }
+      var r=await doSave(Object.assign({}, base, extra));
+      if(r.error && /column|does not exist|schema cache|could not find/i.test(r.error.message||'')){
+        r=await doSave(base);   // la tabla todavía no tiene codigo_desde/hasta
+        if(!r.error) return {ok:true, warn:'Guardado sin rango de código: falta correr categorias_rango_codigo.sql en Supabase.'};
+      }
+      if(r.error) throw r.error;
+      return {ok:true};
+    },
+    // Cambia el código interno (PLU) de un producto. Seguro para el histórico: ventas,
+    // stock y precios referencian el id interno, no el código. OJO: en pesables hay que
+    // actualizar el PLU en la balanza. El unique de codigo_interno evita duplicados.
+    setCodigoProducto: async function(p){
+      var nuevo=String(p.nuevo||'').trim(); if(!nuevo) throw new Error('El código no puede quedar vacío');
+      var actual=String(p.codigo||'').trim(); if(!actual) throw new Error('Falta el código actual');
+      if(nuevo===actual) return {ok:true};
+      var dup=await sb.from('productos').select('id').eq('codigo_interno',nuevo).maybeSingle();
+      if(dup.data) return {ok:false, error:'Ya existe un producto con el código '+nuevo};
+      var r=await sb.from('productos').update({ codigo_interno:nuevo }).eq('codigo_interno',actual);
+      if(r.error){ if(/duplicate|unique/i.test(r.error.message||'')) return {ok:false, error:'Ya existe un producto con el código '+nuevo}; throw r.error; }
       return {ok:true};
     },
     // --- LISTAS DE PRECIO ---

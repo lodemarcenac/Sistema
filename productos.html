@@ -128,12 +128,14 @@
     <div id="t-categorias" hidden>
       <div class="card2 abm">
         <h3>Categorías y márgenes</h3>
-        <p class="resumen" style="margin-bottom:14px;">El <b>margen</b> sugiere el precio de venta (costo + margen). El <b>plus de remito</b> es lo que gana el que elabora al remitir a otro local. Se guardan al salir del campo.</p>
-        <div class="tblwrap"><table><thead><tr><th>Categoría</th><th>Margen %</th><th>Plus remito %</th></tr></thead><tbody id="cat-tbody"></tbody></table></div>
+        <p class="resumen" style="margin-bottom:14px;">El <b>margen</b> sugiere el precio de venta (costo + margen). El <b>plus de remito</b> es lo que gana el que elabora al remitir a otro local. El <b>código desde/hasta</b> define el bloque de códigos internos de la categoría (ej: Almacén 800–899): al dar de alta, el sistema sugiere el próximo libre dentro de ese rango. Se guardan al salir del campo.</p>
+        <div class="tblwrap"><table><thead><tr><th>Categoría</th><th>Margen %</th><th>Plus remito %</th><th>Código desde</th><th>Código hasta</th></tr></thead><tbody id="cat-tbody"></tbody></table></div>
         <div class="abm-nueva">
           <div><label>Nueva categoría</label><input id="nc-nom" placeholder="Ej: Cortes Cerdo"></div>
           <div><label>Margen %</label><input id="nc-margen" type="number" step="0.1"></div>
           <div><label>Plus remito %</label><input id="nc-plus" type="number" step="0.1"></div>
+          <div><label>Código desde</label><input id="nc-desde" type="number" step="1" placeholder="ej: 800"></div>
+          <div><label>Código hasta</label><input id="nc-hasta" type="number" step="1" placeholder="ej: 899"></div>
           <button class="btn-alta" onclick="crearCategoriaUI()">Agregar</button>
         </div>
       </div>
@@ -202,10 +204,10 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script>window.APP_BUILD='2026-12-04.5';</script>
-<script src="sb-api.js?v=2026-12-04.5"></script>
-<script src="auth-guard.js?v=2026-12-04.5"></script>
-<script src="nav.js?v=2026-12-04.5"></script>
+<script>window.APP_BUILD='2026-12-05.1';</script>
+<script src="sb-api.js?v=2026-12-05.1"></script>
+<script src="auth-guard.js?v=2026-12-05.1"></script>
+<script src="nav.js?v=2026-12-05.1"></script>
 <script>
 var sb = window.sbClient;
 var PRODS = {};   // codigo -> {..., precio:{lista:val}}
@@ -339,18 +341,31 @@ async function exportarProductos(){
 // Al elegir la categoría, sugiere el próximo código interno = (mayor de ESA categoría) + 1,
 // ignorando los códigos de barras (EAN largos, >=7 dígitos). Garantiza que no se repita.
 // Si la categoría no tiene productos, usa el próximo libre global.
+// Normaliza nombre de categoría para comparar sin acentos ni mayúsculas (Almacén == almacen).
+function normCat(s){ return String(s==null?'':s).trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,''); }
 function sugerirCodigo(){
-  var cat=(document.getElementById('a-cat').value||'').trim().toLowerCase();
+  var catName=(document.getElementById('a-cat').value||'').trim();
   var codInput=document.getElementById('a-cod'); if(!codInput) return;
-  if(!cat){ return; }
+  if(!catName){ return; }
+  var cat=normCat(catName);
+  var catObj=(CATS||[]).find(function(c){ return normCat(c.nombre)===cat; });
+  var desde=(catObj && catObj.codigoDesde!=='' && catObj.codigoDesde!=null)?Number(catObj.codigoDesde):null;
+  var hasta=(catObj && catObj.codigoHasta!=='' && catObj.codigoHasta!=null)?Number(catObj.codigoHasta):null;
   var usados={}, maxCat=0, maxGlobal=0;
   Object.keys(PRODS).forEach(function(c){
-    var cod=String(c).trim(); if(!/^\d+$/.test(cod) || cod.length>=7) return;   // obvia no-numéricos y códigos de barras
+    var cod=String(c).trim(); if(!/^\d+$/.test(cod) || cod.length>=7) return;   // ignora no-numéricos y códigos de barras (EAN)
     var n=parseInt(cod,10); usados[n]=true; if(n>maxGlobal) maxGlobal=n;
-    if((PRODS[c].categoria||'').trim().toLowerCase()===cat && n>maxCat) maxCat=n;
+    if(normCat(PRODS[c].categoria)===cat){
+      var dentro=(desde==null || n>=desde) && (hasta==null || n<=hasta);
+      if(dentro && n>maxCat) maxCat=n;   // con rango: solo cuentan los códigos DENTRO del bloque
+    }
   });
-  var cand=(maxCat>0?maxCat:maxGlobal)+1;
-  while(usados[cand]) cand++;   // si ya existe (choca con otra categoría), busca el próximo libre
+  var cand;
+  if(desde!=null){ cand=Math.max(desde-1, maxCat)+1; }   // arranca el bloque o sigue el mayor de adentro
+  else if(maxCat>0){ cand=maxCat+1; }                    // sin rango definido: sigue el de la categoría
+  else { cand=maxGlobal+1; }                             // categoría nueva sin rango: próximo global
+  while(usados[cand]) cand++;                            // nunca pisar un código ya existente
+  if(hasta!=null && cand>hasta){ toast('El rango de "'+catName+'" ('+desde+'–'+hasta+') está lleno. Ampliá el rango en Categorías.','error'); }
   codInput.value=String(cand);
 }
 function poblarAlta(){
@@ -377,6 +392,26 @@ async function editarNombre(cod,val){
   if(!r.ok){ toast('Error: '+r.error,'error'); return; }
   if(PRODS[cod]) PRODS[cod].nombre=val;
   toast('Nombre actualizado');
+}
+// Cambiar el código interno (PLU) de un producto existente. Seguro para el histórico
+// (ventas/stock/precios van por id interno), pero en pesables hay que reprogramar la balanza.
+async function editarCodigoUI(cod){
+  if(sinPermiso('productos.editar_nombre','No tenés permiso para cambiar códigos')) return;
+  var p=PRODS[cod]; if(!p) return;
+  var esPes=(p.tipo!=='unidad');
+  var nuevo=prompt('Cambiar código interno de "'+(p.nombre||cod)+'"\nActual: '+cod+
+    '\n\nLas ventas, el stock y los precios NO se pierden (van por id interno).'+
+    (esPes?'\n⚠ Es PESABLE: actualizá también el PLU en la balanza (Qendra) o escaneará mal.':'')+
+    '\n\nNuevo código:', cod);
+  if(nuevo==null) return;
+  nuevo=String(nuevo).trim();
+  if(!nuevo || nuevo===cod) return;
+  if(PRODS[nuevo]){ toast('Ya existe un producto con el código '+nuevo,'error'); return; }
+  if(!/^\d+$/.test(nuevo) && !confirm('El código "'+nuevo+'" no es numérico. ¿Guardar igual?')) return;
+  var r=await window.sp('setCodigoProducto',{codigo:cod, nuevo:nuevo});
+  if(!r.ok){ toast('Error: '+(r.error||'?'),'error'); return; }
+  toast('Código cambiado a '+nuevo+(esPes?' — acordate de actualizar la balanza':''));
+  iniciar();
 }
 async function editarCosto(cod,val){
   if(sinPermiso('productos.editar_costo','No tenés permiso para editar costos')) return;
@@ -658,21 +693,25 @@ async function renderCategorias(){
   tb.innerHTML=CATS.map(function(c,i){
     return '<tr><td>'+c.nombre+'</td>'+
       '<td><input class="cell" type="number" step="0.1" value="'+c.margen+'" id="cm-'+i+'" onchange="guardarCatCell('+i+')"></td>'+
-      '<td><input class="cell" type="number" step="0.1" value="'+c.plusRemito+'" id="cp-'+i+'" onchange="guardarCatCell('+i+')"></td></tr>';
+      '<td><input class="cell" type="number" step="0.1" value="'+c.plusRemito+'" id="cp-'+i+'" onchange="guardarCatCell('+i+')"></td>'+
+      '<td><input class="cell" type="number" step="1" value="'+(c.codigoDesde==null?'':c.codigoDesde)+'" id="cd-'+i+'" onchange="guardarCatCell('+i+')"></td>'+
+      '<td><input class="cell" type="number" step="1" value="'+(c.codigoHasta==null?'':c.codigoHasta)+'" id="ch-'+i+'" onchange="guardarCatCell('+i+')"></td></tr>';
   }).join('');
 }
 async function guardarCatCell(i){
   var c=CATS[i]; if(!c) return;
   var m=document.getElementById('cm-'+i).value, p=document.getElementById('cp-'+i).value;
-  var r=await window.sp('guardarCategoria',{nombre:c.nombre, margen:m, plusRemito:p});
+  var cd=document.getElementById('cd-'+i).value, ch=document.getElementById('ch-'+i).value;
+  var r=await window.sp('guardarCategoria',{nombre:c.nombre, margen:m, plusRemito:p, codigoDesde:cd, codigoHasta:ch});
   if(!r.ok){ toast('Error: '+r.error,'error'); return; }
-  c.margen=m; c.plusRemito=p; toast('Categoría guardada');
+  c.margen=m; c.plusRemito=p; c.codigoDesde=(cd===''?'':Number(cd)); c.codigoHasta=(ch===''?'':Number(ch));
+  toast(r.warn||'Categoría guardada');
 }
 async function crearCategoriaUI(){
   var nom=(document.getElementById('nc-nom').value||'').trim(); if(!nom){ toast('Poné el nombre','error'); return; }
-  var r=await window.sp('guardarCategoria',{nombre:nom, margen:document.getElementById('nc-margen').value, plusRemito:document.getElementById('nc-plus').value});
+  var r=await window.sp('guardarCategoria',{nombre:nom, margen:document.getElementById('nc-margen').value, plusRemito:document.getElementById('nc-plus').value, codigoDesde:document.getElementById('nc-desde').value, codigoHasta:document.getElementById('nc-hasta').value});
   if(!r.ok){ toast('Error: '+r.error,'error'); return; }
-  toast('Categoría agregada'); ['nc-nom','nc-margen','nc-plus'].forEach(function(id){document.getElementById(id).value='';});
+  toast(r.warn||'Categoría agregada'); ['nc-nom','nc-margen','nc-plus','nc-desde','nc-hasta'].forEach(function(id){document.getElementById(id).value='';});
   await renderCategorias();   // refresca CATS
   poblarAlta();               // y actualiza la lista del alta al toque
 }
@@ -778,7 +817,7 @@ function render(){
     var p=PRODS[cod];
     var pill = (p.tipo==='unidad') ? '<span class="pill u">unidad</span>' : '<span class="pill p">kg</span>';
     return '<tr class="'+(p.activo===false?'inactivo':'')+'">'+
-      '<td>'+cod+'</td>'+
+      '<td style="white-space:nowrap;">'+cod+(puedeAccion('productos.editar_nombre')?' <button class="mini-btn" title="Cambiar código (PLU). No afecta ventas ni stock; en pesables actualizá la balanza." onclick="editarCodigoUI(\''+cod+'\')">✎</button>':'')+'</td>'+
       '<td>'+(puedeAccion('productos.editar_nombre')
         ? '<input class="cell" type="text" value="'+escAttr(p.nombre||'')+'" onchange="editarNombre(\''+cod+'\',this.value)" style="min-width:150px;text-align:left;">'
         : (p.nombre||''))+'</td>'+
