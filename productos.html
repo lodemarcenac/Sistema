@@ -129,7 +129,7 @@
       <div class="card2 abm">
         <h3>Categorías y márgenes</h3>
         <p class="resumen" style="margin-bottom:14px;">El <b>margen</b> sugiere el precio de venta (costo + margen). El <b>plus de remito</b> es lo que gana el que elabora al remitir a otro local. El <b>código desde/hasta</b> define el bloque de códigos internos de la categoría (ej: Almacén 800–899): al dar de alta, el sistema sugiere el próximo libre dentro de ese rango. Se guardan al salir del campo.</p>
-        <div class="tblwrap"><table><thead><tr><th>Categoría</th><th>Margen %</th><th>Plus remito %</th><th>Código desde</th><th>Código hasta</th></tr></thead><tbody id="cat-tbody"></tbody></table></div>
+        <div class="tblwrap"><table><thead><tr><th>Categoría</th><th>Margen %</th><th>Plus remito %</th><th>Código desde</th><th>Código hasta</th><th></th></tr></thead><tbody id="cat-tbody"></tbody></table></div>
         <div class="abm-nueva">
           <div><label>Nueva categoría</label><input id="nc-nom" placeholder="Ej: Cortes Cerdo"></div>
           <div><label>Margen %</label><input id="nc-margen" type="number" step="0.1"></div>
@@ -204,10 +204,10 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script>window.APP_BUILD='2026-12-05.1';</script>
-<script src="sb-api.js?v=2026-12-05.1"></script>
-<script src="auth-guard.js?v=2026-12-05.1"></script>
-<script src="nav.js?v=2026-12-05.1"></script>
+<script>window.APP_BUILD='2026-12-09.1';</script>
+<script src="sb-api.js?v=2026-12-09.1"></script>
+<script src="auth-guard.js?v=2026-12-09.1"></script>
+<script src="nav.js?v=2026-12-09.1"></script>
 <script>
 var sb = window.sbClient;
 var PRODS = {};   // codigo -> {..., precio:{lista:val}}
@@ -695,8 +695,18 @@ async function renderCategorias(){
       '<td><input class="cell" type="number" step="0.1" value="'+c.margen+'" id="cm-'+i+'" onchange="guardarCatCell('+i+')"></td>'+
       '<td><input class="cell" type="number" step="0.1" value="'+c.plusRemito+'" id="cp-'+i+'" onchange="guardarCatCell('+i+')"></td>'+
       '<td><input class="cell" type="number" step="1" value="'+(c.codigoDesde==null?'':c.codigoDesde)+'" id="cd-'+i+'" onchange="guardarCatCell('+i+')"></td>'+
-      '<td><input class="cell" type="number" step="1" value="'+(c.codigoHasta==null?'':c.codigoHasta)+'" id="ch-'+i+'" onchange="guardarCatCell('+i+')"></td></tr>';
+      '<td><input class="cell" type="number" step="1" value="'+(c.codigoHasta==null?'':c.codigoHasta)+'" id="ch-'+i+'" onchange="guardarCatCell('+i+')"></td>'+
+      '<td style="text-align:center;"><button class="x-btn" title="Borrar categoría" onclick="eliminarCategoriaUI('+i+')">✕</button></td></tr>';
   }).join('');
+}
+async function eliminarCategoriaUI(i){
+  var c=CATS[i]; if(!c) return;
+  var usa=Object.keys(PRODS).filter(function(k){ return normCat(PRODS[k].categoria)===normCat(c.nombre); }).length;
+  if(usa>0){ toast('"'+c.nombre+'" tiene '+usa+' producto(s). Reasignalos a otra categoría antes de borrarla.','error'); return; }
+  if(!confirm('¿Borrar la categoría "'+c.nombre+'"?')) return;
+  var r=await window.sp('eliminarCategoria',{nombre:c.nombre});
+  if(!r.ok){ toast('Error: '+(r.error||'?'),'error'); return; }
+  toast('Categoría borrada'); await renderCategorias(); poblarAlta();
 }
 async function guardarCatCell(i){
   var c=CATS[i]; if(!c) return;

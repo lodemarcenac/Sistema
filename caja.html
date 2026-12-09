@@ -68,7 +68,9 @@
           <div class="tot-row"><span>+ Cobros cta cte efectivo</span><span id="ca-cobros">$0</span></div>
           <div class="tot-row"><span>± Señas de encargos efectivo</span><span id="ca-senas">$0</span></div>
           <div class="tot-row"><span>− Gastos en efectivo (caja)</span><span id="ca-gastos">$0</span></div>
+          <div id="ca-gastos-det"></div>
           <div class="tot-row"><span>− Pagos a proveedor efectivo (caja)</span><span id="ca-pagos">$0</span></div>
+          <div id="ca-pagos-det"></div>
           <div class="tot-row big"><span>Efectivo esperado</span><span id="ca-esperado">$0</span></div>
           <div class="tot-row big"><span>Esperado de cobro con Clover (tarjeta / QR)</span><span id="ca-posnet">$0</span></div>
           <div class="tot-row"><span>Clover API (automático de la terminal)</span><span id="ca-clover-auto" class="muted">—</span></div>
@@ -117,14 +119,29 @@
 <div class="toast-c" id="toast-c"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script>window.APP_BUILD='2026-12-05.1';</script>
-<script src="sb-api.js?v=2026-12-05.1"></script>
-<script src="auth-guard.js?v=2026-12-05.1"></script>
-<script src="nav.js?v=2026-12-05.1"></script>
+<script>window.APP_BUILD='2026-12-09.1';</script>
+<script src="sb-api.js?v=2026-12-09.1"></script>
+<script src="auth-guard.js?v=2026-12-09.1"></script>
+<script src="nav.js?v=2026-12-09.1"></script>
 <script>
 var sb=window.sbClient;
 var SUCS=[], sucActual='', cajaActual=null;
 function fmt$(n){ return '$'+Math.round(Number(n)||0).toLocaleString('es-AR'); }
+function escH(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+// Detalle de cada salida de efectivo del día (para saber a qué proveedor/concepto va cada monto).
+function renderSalidasDet(id, arr){
+  var el=document.getElementById(id); if(!el) return;
+  arr=arr||[];
+  if(!arr.length){ el.innerHTML=''; return; }
+  el.innerHTML=arr.map(function(x){
+    var quien=x.proveedor||x.categoria||'';
+    var txt=[quien, x.descripcion].filter(Boolean).join(' — ') || '(sin detalle)';
+    var m=Number(x.monto)||0, dev=(m<0);   // monto negativo = devolución a la caja (anulación)
+    return '<div style="display:flex;justify-content:space-between;gap:10px;font-size:.78rem;color:var(--muted);padding:1px 0 1px 16px;">'+
+      '<span>'+(x.hora?('<span style="opacity:.7;">'+escH(x.hora)+'</span> '):'')+escH(txt)+(x.forma?(' <span style="opacity:.7;">· '+escH(x.forma)+'</span>'):'')+'</span>'+
+      '<span style="white-space:nowrap;">'+(dev?'+':'−')+fmt$(Math.abs(m))+'</span></div>';
+  }).join('');
+}
 function toast(m,t){ var c=document.getElementById('toast-c'); var e=document.createElement('div'); e.className='toast'+(t?' '+t:''); e.textContent=m; c.appendChild(e); setTimeout(function(){e.remove();},2600); }
 
 document.getElementById('login-form').addEventListener('submit', async function(e){
@@ -160,6 +177,8 @@ async function cargarCaja(){
   var elSenas=document.getElementById('ca-senas'); if(elSenas) elSenas.textContent=fmt$(d.senas_ef||0);
   document.getElementById('ca-gastos').textContent='−'+fmt$(d.gastos_ef);
   document.getElementById('ca-pagos').textContent='−'+fmt$(d.pagos_prov_ef);
+  renderSalidasDet('ca-gastos-det', d.gastos_detalle);
+  renderSalidasDet('ca-pagos-det', d.pagos_detalle);
   document.getElementById('ca-esperado').textContent=fmt$(d.esperado);
   cajaActual.esperado=Number(d.esperado)||0;
   // Esperado de cobro con Clover (tarjeta + QR) según lo registrado en el sistema:

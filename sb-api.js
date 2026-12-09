@@ -920,6 +920,22 @@
       if(r.error) throw r.error;
       return {ok:true};
     },
+    // Borra una categoría. Solo si NO tiene productos (productos.categoria_id la referencia);
+    // si tiene, avisa cuántos para que se reasignen primero.
+    eliminarCategoria: async function(p){
+      var nombre=String(p.nombre||'').trim(); if(!nombre) throw new Error('Falta el nombre');
+      var ex=await sb.from('categorias').select('id').eq('nombre',nombre).maybeSingle();
+      if(ex.error) throw ex.error;
+      if(!ex.data) return {ok:true};   // ya no existe
+      var cid=ex.data.id;
+      var cnt=await sb.from('productos').select('id',{count:'exact',head:true}).eq('categoria_id',cid);
+      if(cnt.error) throw cnt.error;
+      if((cnt.count||0)>0) return {ok:false, error:'La categoría "'+nombre+'" tiene '+cnt.count+' producto(s). Reasignalos a otra categoría antes de borrarla.'};
+      var r=await sb.from('categorias').delete().eq('id',cid);
+      if(r.error){ if(/foreign key|violates|referenced/i.test(r.error.message||'')) return {ok:false, error:'No se puede borrar: la categoría está en uso.'}; throw r.error; }
+      _catId=null;
+      return {ok:true};
+    },
     // Cambia el código interno (PLU) de un producto. Seguro para el histórico: ventas,
     // stock y precios referencian el id interno, no el código. OJO: en pesables hay que
     // actualizar el PLU en la balanza. El unique de codigo_interno evita duplicados.

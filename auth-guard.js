@@ -135,7 +135,14 @@
     var st=document.createElement('style'); st.id='pw-eye-style';
     st.textContent='.pw-wrap{position:relative;display:block;}'+
       '.pw-wrap>input{width:100%;padding-right:40px !important;box-sizing:border-box;}'+
-      '.pw-eye{position:absolute;right:4px;top:50%;transform:translateY(-50%);background:none;border:0;cursor:pointer;font-size:1.05rem;line-height:1;padding:4px 6px;opacity:.6;}'+
+      // Resets con !important: el login/otras páginas tienen un button genérico ancho y de
+      // color (botón "Entrar") que el ojo heredaba y lo mostraba como una barra. Lo forzamos
+      // a botón chico, transparente, pegado a la derecha y encima del input.
+      '.pw-eye{position:absolute !important;right:6px !important;top:50% !important;left:auto !important;bottom:auto !important;'+
+      'transform:translateY(-50%) !important;width:auto !important;min-width:0 !important;height:auto !important;'+
+      'margin:0 !important;padding:2px 4px !important;background:none !important;border:0 !important;border-radius:0 !important;'+
+      'box-shadow:none !important;color:#64748b !important;cursor:pointer !important;font-size:1.05rem !important;line-height:1 !important;'+
+      'opacity:.6;z-index:2;}'+
       '.pw-eye:hover{opacity:1;}';
     (document.head||document.documentElement).appendChild(st);
   }
