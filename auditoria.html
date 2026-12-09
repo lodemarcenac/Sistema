@@ -34,6 +34,7 @@
   .pill.compra{background:#e6f0ff;color:#1b4f8a;} .pill.gasto{background:#fdeede;color:#9a5a12;}
   .pill.remito{background:#e8f6ee;color:#1e7a46;} .pill.stock{background:#eee9fb;color:#5b3fa0;}
   .pill.caja{background:#e9f7f6;color:#0e7c74;} .pill.venta{background:#fdeaef;color:#9e2a4e;}
+  .pill.pago_prov{background:#e8edf3;color:#3a5a7a;}
 </style>
 </head>
 <body>
@@ -76,6 +77,7 @@
               <label><input type="checkbox" value="stock" checked onchange="cargar()"> Movimientos de stock</label>
               <label><input type="checkbox" value="remito" checked onchange="cargar()"> Remitos</label>
               <label><input type="checkbox" value="caja" checked onchange="cargar()"> Caja</label>
+              <label><input type="checkbox" value="pago_prov" checked onchange="cargar()"> Pagos a proveedor</label>
               <label><input type="checkbox" value="venta" onchange="cargar()"> Ventas</label>
             </div>
           </div>
@@ -95,10 +97,10 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script>window.APP_BUILD='2026-12-09.1';</script>
-<script src="sb-api.js?v=2026-12-09.1"></script>
-<script src="auth-guard.js?v=2026-12-09.1"></script>
-<script src="nav.js?v=2026-12-09.1"></script>
+<script>window.APP_BUILD='2026-12-09.2';</script>
+<script src="sb-api.js?v=2026-12-09.2"></script>
+<script src="auth-guard.js?v=2026-12-09.2"></script>
+<script src="nav.js?v=2026-12-09.2"></script>
 <script>
 var sb=window.sbClient;
 var SUCS=[], SUCID={}, EVENTOS=[];
@@ -160,13 +162,14 @@ async function cargar(){
   EVENTOS=r.eventos||[]; render();
 }
 
+function opLabel(op){ return op==='pago_prov' ? 'pago prov.' : (op||''); }
 function render(){
   var q=(document.getElementById('f-q').value||'').trim().toLowerCase();
   var arr=EVENTOS.filter(function(e){ return !q || ((e.detalle||'')+' '+(e.ref||'')+' '+(e.usuario||'')).toLowerCase().indexOf(q)>=0; });
   document.getElementById('resumen').textContent=arr.length+' evento'+(arr.length!==1?'s':'')+(EVENTOS.length>=3000?' (tope 3000 — acotá el período)':'');
   document.getElementById('tbody').innerHTML=arr.map(function(e){
     return '<tr><td style="white-space:nowrap;">'+fechaHora(e.fecha)+'</td>'+
-      '<td><span class="pill '+(e.operacion||'')+'">'+(e.operacion||'')+'</span></td>'+
+      '<td><span class="pill '+(e.operacion||'')+'">'+opLabel(e.operacion)+'</span></td>'+
       '<td>'+(e.accion||'')+'</td>'+
       '<td>'+(e.local||'')+'</td>'+
       '<td>'+(e.usuario||'—')+'</td>'+

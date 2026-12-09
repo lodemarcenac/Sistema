@@ -156,14 +156,29 @@
 
 <div class="toast-c" id="toast-c"></div>
 
+<div id="em-ov" hidden style="position:fixed;inset:0;background:rgba(15,23,42,.45);display:flex;align-items:center;justify-content:center;z-index:70;padding:16px;">
+  <div class="card" style="max-width:420px;width:100%;">
+    <h3 style="margin:0 0 10px;font-size:var(--fs-lg);">Editar movimiento</h3>
+    <div class="abm-nueva">
+      <div><label>Monto $</label><input id="em-monto" type="text" inputmode="decimal" oninput="fmtMilesInput(this)"></div>
+      <div><label>Forma de pago</label><select id="em-fp"></select></div>
+      <div style="grid-column:1/-1;"><label>Observaciones (opcional)</label><input id="em-obs" placeholder="Nota del movimiento…"></div>
+    </div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px;">
+      <button class="btn-sec" onclick="cerrarEditMov()">Cancelar</button>
+      <button class="btn" onclick="guardarEditMov()">Guardar</button>
+    </div>
+  </div>
+</div>
+
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
-<script>window.APP_BUILD='2026-12-09.1';</script>
-<script src="sb-api.js?v=2026-12-09.1"></script>
-<script src="auth-guard.js?v=2026-12-09.1"></script>
-<script src="nav.js?v=2026-12-09.1"></script>
+<script>window.APP_BUILD='2026-12-09.2';</script>
+<script src="sb-api.js?v=2026-12-09.2"></script>
+<script src="auth-guard.js?v=2026-12-09.2"></script>
+<script src="nav.js?v=2026-12-09.2"></script>
 <script src="pdf-export.js?v=2026-10-22.2"></script>
 <script>
 var sb=window.sbClient;
@@ -346,8 +361,10 @@ async function toggleHist(provId){
     var borrable=m.id && !(des==='Compra'||des==='Pago en la compra'||/^Gasto a cuenta/i.test(des));
     var verDet=esCompra?('<button class="mini-btn" onclick="toggleCompraDet('+provId+','+i+')">Ver detalle</button>')
              :(esPagoObs?('<button class="mini-btn" onclick="toggleMovObs('+provId+','+i+')">Ver detalle</button>'):'');
-    var acc=verDet+(borrable?('<button class="x-btn" title="Eliminar este movimiento" onclick="borrarMovProv('+m.id+','+provId+')">✕</button>'):'');
-    return '<tr'+(esCompra?' style="cursor:pointer;" onclick="toggleCompraDet('+provId+','+i+')"':'')+'><td>'+f+'</td><td>'+(m.local||'')+'</td><td>'+(m.cargadoPor||'—')+'</td><td>'+(m.descripcion||'')+'</td><td>'+(m.comprobante||'')+'</td><td class="num cargo">'+(esPago?'':fmt$(m.monto))+'</td><td class="num pago">'+(esPago?fmt$(m.monto):'')+'</td><td class="num">'+fmt$(m.saldo)+'</td><td style="white-space:nowrap;text-align:right;" onclick="event.stopPropagation()">'+acc+'</td></tr>'+
+    var accEdit=borrable?('<button class="mini-btn" title="Editar este movimiento" onclick="event.stopPropagation();editarMovProvUI('+m.id+','+provId+')">✎</button>'):'';
+    var acc=verDet+accEdit+(borrable?('<button class="x-btn" title="Eliminar este movimiento" onclick="borrarMovProv('+m.id+','+provId+')">✕</button>'):'');
+    var detTxt=(m.descripcion||'')+(m.formaPago?(' <span class="muted" style="font-size:.85em;">· '+esc(m.formaPago)+'</span>'):'');
+    return '<tr'+(esCompra?' style="cursor:pointer;" onclick="toggleCompraDet('+provId+','+i+')"':'')+'><td>'+f+'</td><td>'+(m.local||'')+'</td><td>'+(m.cargadoPor||'—')+'</td><td>'+detTxt+'</td><td>'+(m.comprobante||'')+'</td><td class="num cargo">'+(esPago?'':fmt$(m.monto))+'</td><td class="num pago">'+(esPago?fmt$(m.monto):'')+'</td><td class="num">'+fmt$(m.saldo)+'</td><td style="white-space:nowrap;text-align:right;" onclick="event.stopPropagation()">'+acc+'</td></tr>'+
       (esCompra?('<tr id="cpd-'+provId+'-'+i+'" hidden><td colspan="'+ncol+'" style="background:var(--surface-2);padding:0;"><div id="cpd-box-'+provId+'-'+i+'" style="padding:10px 12px;"></div></td></tr>'):'')+
       (esPagoObs?('<tr id="cmo-'+provId+'-'+i+'" hidden><td colspan="'+ncol+'" style="background:var(--surface-2);padding:10px 12px;"><b>Observaciones:</b> '+esc(m.observaciones)+'</td></tr>'):'');
   }).join('');
@@ -419,6 +436,42 @@ async function borrarMovProv(movId, provId){
   var r=await window.sp('eliminarMovProveedor',{ id:movId });
   if(!r.ok){ toast(r.error||'No se pudo eliminar','error'); return; }
   toast('Movimiento eliminado');
+  await renderDeudas();
+  var el=document.getElementById('hist-'+provId); if(el){ el.hidden=true; toggleHist(provId); }
+}
+// ---- EDITAR un movimiento manual de la cuenta del proveedor ----
+var EM_EDIT=null;
+function formasEditOpciones(){
+  var base=FORMAS.filter(function(f){ return !/cuenta\s*corriente/i.test(f); });
+  var out=[];
+  base.forEach(function(f){ if(/efectivo/i.test(f)){ out.push('Caja del día'); out.push('Caja guardada'); } else out.push(f); });
+  if(!out.some(function(f){ return /cheque/i.test(f); })) out.push('Cheque');
+  return out;
+}
+function editarMovProvUI(movId, provId){
+  var h=PROVHIST[provId]; if(!h){ toast('Abrí el historial primero','error'); return; }
+  var mov=(h.movs||[]).filter(function(m){ return m.id===movId; })[0];
+  if(!mov){ toast('No se encontró el movimiento','error'); return; }
+  EM_EDIT={ id:movId, provId:provId };
+  var fp=mov.formaPago||''; var ops=formasEditOpciones();
+  if(fp && ops.indexOf(fp)<0) ops.unshift(fp);
+  document.getElementById('em-fp').innerHTML=ops.map(function(f){ return '<option'+(f===fp?' selected':'')+'>'+esc(f)+'</option>'; }).join('');
+  var mel=document.getElementById('em-monto'); mel.value=String(Number(mov.monto)||0); fmtMilesInput(mel);
+  document.getElementById('em-obs').value=mov.observaciones||'';
+  document.getElementById('em-ov').hidden=false;
+}
+function cerrarEditMov(){ EM_EDIT=null; document.getElementById('em-ov').hidden=true; }
+async function guardarEditMov(){
+  if(!EM_EDIT) return;
+  var monto=window.parseMiles(document.getElementById('em-monto').value);
+  if(!(monto>0)){ toast('Poné un monto válido','error'); return; }
+  var forma=document.getElementById('em-fp').value;
+  var obs=document.getElementById('em-obs').value||'';
+  var provId=EM_EDIT.provId;
+  var r=await window.sp('editarMovProveedor',{ id:EM_EDIT.id, monto:monto, formaPago:forma, observaciones:obs });
+  if(!r.ok){ toast(r.error||'No se pudo editar','error'); return; }
+  toast('Movimiento actualizado');
+  cerrarEditMov();
   await renderDeudas();
   var el=document.getElementById('hist-'+provId); if(el){ el.hidden=true; toggleHist(provId); }
 }

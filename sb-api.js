@@ -1402,6 +1402,41 @@
       }
       return {ok:true};
     },
+    // Edita un movimiento MANUAL de cuenta de proveedor (monto / forma de pago / observaciones).
+    // No toca movimientos que vienen de compra o gasto. Si el pago tiene cheques, se pide
+    // borrarlo y recargarlo (habría que recalcular los cheques). Reconcilia la Caja guardada
+    // (reserva): revierte el efecto viejo y aplica el nuevo. La caja del día se deriva sola.
+    editarMovProveedor: async function(p){
+      if(!p||!p.id) throw new Error('Falta el id del movimiento');
+      var g=await sb.from('deuda_proveedores').select('id,proveedor_id,sucursal_id,cuenta_id,tipo,monto,forma_pago,fondo,descripcion,observaciones').eq('id',p.id).maybeSingle();
+      if(g.error) throw g.error; if(!g.data) return {ok:false, error:'No se encontró el movimiento'};
+      var mov=g.data; var des=(mov.descripcion||'');
+      if(des==='Compra' || des==='Pago en la compra' || /^Gasto a cuenta/i.test(des) || /compra/i.test(des)){
+        return {ok:false, error:'Este movimiento viene de una compra o gasto. Editalo o anulalo desde Compras o Gastos.'};
+      }
+      try{ var chk=await sb.from('cheques').select('id',{count:'exact',head:true}).eq('deuda_id',p.id); if((chk.count||0)>0) return {ok:false, error:'Este pago tiene cheques asociados. Borralo y cargalo de nuevo para cambiarlo.'}; }catch(e){}
+      var oldMonto=Number(mov.monto)||0, oldFondo=mov.fondo;
+      var newMonto=(p.monto!=null && p.monto!=='') ? (Number(p.monto)||0) : oldMonto;
+      var newForma=(p.formaPago!=null) ? p.formaPago : mov.forma_pago;
+      var newFondo=fondoDeForma(newForma);
+      // Reserva: revertir lo viejo y aplicar lo nuevo (solo para pagos).
+      if((mov.tipo||'')==='pago' && mov.sucursal_id){
+        if(oldFondo==='reserva' && oldMonto>0){
+          await sb.from('efectivo_reserva_mov').insert({ sucursal_id:mov.sucursal_id, tipo:'ingreso', monto:oldMonto, concepto:'Reversa pago a proveedor (edición)' });
+        }
+        if(newFondo==='reserva' && newMonto>0){
+          await sb.from('efectivo_reserva_mov').insert({ sucursal_id:mov.sucursal_id, tipo:'egreso', monto:newMonto, concepto:'Pago a proveedor (edición)' });
+        }
+      }
+      var upd={ monto:newMonto, forma_pago:newForma, fondo:newFondo };
+      if(p.observaciones!=null) upd.observaciones=p.observaciones;
+      var u=await sb.from('deuda_proveedores').update(upd).eq('id',p.id);
+      if(u.error && /observ/i.test(u.error.message||'')){ delete upd.observaciones; u=await sb.from('deuda_proveedores').update(upd).eq('id',p.id); }
+      if(u.error) throw u.error;
+      // Si hubo cruce entre grupos atado a este pago, actualizar su monto.
+      if(newMonto!==oldMonto){ try{ await sb.from('cuentas_internas').update({ monto:newMonto }).in('tipo',['pago_proveedor_cruzado','pago_proveedor_directo']).eq('ref','deuda:'+p.id); }catch(e){} }
+      return {ok:true};
+    },
     // Anula un cheque: si está vinculado a un pago, revierte ese pago (lo borra; sus
     // cheques se van en cascada y, si salió de la Caja guardada, se repone la reserva).
     // Si es un cheque viejo sin vínculo, solo lo marca 'anulado'.
