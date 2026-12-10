@@ -96,6 +96,14 @@
           <div style="grid-column:1/-1;"><label>Observaciones (opcional)</label><input id="ccx-obs" placeholder="Nota del pago…"></div>
           <button class="btn-alta" onclick="pagarCCx()">Registrar pago</button>
         </div>
+        <div id="ccx-chq-wrap" hidden class="row-sub" style="margin-top:4px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <b style="font-size:var(--fs-sm);">Cheques de terceros (entran a cartera)</b>
+            <button class="btn-sec" type="button" onclick="ccxAddChequeRow()">+ Cheque</button>
+          </div>
+          <div id="ccx-chq-list" style="margin-top:8px;"></div>
+          <div class="muted" style="font-size:var(--fs-xs);margin-top:4px;">N° y banco son <b>obligatorios</b>. El monto del cobro = suma de los cheques. Quedan en cartera para usarlos en un pago a proveedor.</div>
+        </div>
         <div class="tblwrap" style="margin-top:12px;"><table class="data"><thead><tr><th>Fecha</th><th>Concepto</th><th>Comprob.</th><th class="num">Cargo</th><th class="num">Pago</th><th class="num">Saldo</th><th></th></tr></thead><tbody id="ccx-movs"></tbody></table></div>
       </div>
     </div>
@@ -123,10 +131,10 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
-<script>window.APP_BUILD='2026-12-09.2';</script>
-<script src="sb-api.js?v=2026-12-09.2"></script>
-<script src="auth-guard.js?v=2026-12-09.2"></script>
-<script src="nav.js?v=2026-12-09.2"></script>
+<script>window.APP_BUILD='2026-12-10.1';</script>
+<script src="sb-api.js?v=2026-12-10.1"></script>
+<script src="auth-guard.js?v=2026-12-10.1"></script>
+<script src="nav.js?v=2026-12-10.1"></script>
 <script src="pdf-export.js?v=2026-10-22.2"></script>
 <script>
 var sb=window.sbClient;
@@ -382,6 +390,42 @@ function ccxToggleFondo(){
   var esEf=/efectivo/i.test(fp.value||'');
   wrap.style.display=esEf?'':'none';
   if(!esEf){ var sf=document.getElementById('ccx-fondo'); if(sf) sf.value='caja'; }
+  // Cheque de terceros: el cliente paga con un cheque que recibís y entra a cartera.
+  var chq=ccxEsCheque(); var cw=document.getElementById('ccx-chq-wrap'); if(cw) cw.hidden=!chq;
+  if(chq){ var list=document.getElementById('ccx-chq-list'); if(list && !list.children.length) ccxAddChequeRow(); ccxSumCheques(); }
+}
+// ---- Cheques de terceros en el cobro de cta cte ----
+function ccxEsCheque(){ var fp=document.getElementById('ccx-fp'); return /cheque/i.test((fp&&fp.value)||''); }
+function ccxAddChequeRow(){
+  var list=document.getElementById('ccx-chq-list'); if(!list) return;
+  var d=document.createElement('div'); d.className='chq-row';
+  d.innerHTML='<input class="chq-num" placeholder="N° cheque *">'+
+    '<input class="chq-banco" placeholder="Banco *">'+
+    '<input class="chq-libr" placeholder="Librador" style="flex:1;min-width:120px;">'+
+    '<input class="chq-fecha" type="date" title="Fecha de cobro">'+
+    '<input class="chq-monto" type="text" inputmode="decimal" placeholder="Monto *" oninput="fmtMilesInput(this);ccxSumCheques()">'+
+    '<button class="x-btn" type="button" title="Quitar" onclick="this.closest(\'.chq-row\').remove();ccxSumCheques();">✕</button>';
+  list.appendChild(d);
+}
+function ccxSumCheques(){
+  var s=0; document.querySelectorAll('#ccx-chq-list .chq-monto').forEach(function(i){ s+=parseMiles(i.value); });
+  if(ccxEsCheque()){ var mo=document.getElementById('ccx-monto'); if(mo) mo.value=s?s.toLocaleString('es-AR',{maximumFractionDigits:2}):''; }
+  return s;
+}
+function ccxReadCheques(){
+  var arr=[], err='';
+  document.querySelectorAll('#ccx-chq-list .chq-row').forEach(function(r){
+    var numero=(r.querySelector('.chq-num').value||'').trim();
+    var banco=(r.querySelector('.chq-banco').value||'').trim();
+    var librador=(r.querySelector('.chq-libr').value||'').trim();
+    var fecha=(r.querySelector('.chq-fecha').value||'').trim();
+    var monto=parseMiles(r.querySelector('.chq-monto').value);
+    if(!numero) err='Falta el N° en un cheque';
+    else if(!banco) err='Falta el banco en un cheque';
+    else if(!(monto>0)) err='Falta el monto en un cheque';
+    arr.push({ numero:numero, banco:banco, librador:librador, fecha:(fecha||null), monto:monto });
+  });
+  return {cheques:arr, error:err};
 }
 async function pagarCCx(){
   if(!puedePagoCC()){ toast('No tenés permiso para registrar pagos','error'); return; }
@@ -393,9 +437,19 @@ async function pagarCCx(){
   var obs=(document.getElementById('ccx-obs').value||'').trim();
   var formaPago=document.getElementById('ccx-fp').value;
   var fondo=(/efectivo/i.test(formaPago)?(document.getElementById('ccx-fondo').value||'caja'):'caja');
-  var r=await window.sp('registrarPagoCC',{ clienteId:ccxSel, sucursal:sucPago, monto:monto, formaPago:formaPago, fondo:fondo, concepto:'Pago cta cte', observaciones:obs });
+  var cheques=null;
+  if(ccxEsCheque()){
+    ccxSumCheques(); var rc=ccxReadCheques();
+    if(rc.error){ toast(rc.error,'error'); return; }
+    if(!rc.cheques.length){ toast('Cargá al menos un cheque','error'); return; }
+    monto=rc.cheques.reduce(function(a,c){ return a+(Number(c.monto)||0); },0);
+    if(!(monto>0)){ toast('Poné el monto de los cheques','error'); return; }
+    cheques=rc.cheques;
+  }
+  var r=await window.sp('registrarPagoCC',{ clienteId:ccxSel, sucursal:sucPago, monto:monto, formaPago:formaPago, fondo:fondo, concepto:'Pago cta cte', observaciones:obs, cheques:cheques });
   if(!r.ok){ toast('Error: '+r.error,'error'); return; }
-  document.getElementById('ccx-monto').value=''; document.getElementById('ccx-obs').value=''; toast('Pago registrado'); verClienteCC(ccxSel,ccxNom); renderCtaCte();
+  if(r.warn) toast(r.warn,'error');
+  document.getElementById('ccx-monto').value=''; document.getElementById('ccx-obs').value=''; var cl=document.getElementById('ccx-chq-list'); if(cl) cl.innerHTML=''; ccxToggleFondo(); if(!r.warn) toast('Pago registrado'); verClienteCC(ccxSel,ccxNom); renderCtaCte();
 }
 // ---- Modificar / eliminar un pago manual de cta cte ----
 function toggleEditPagoCC(i){

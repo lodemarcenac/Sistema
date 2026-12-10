@@ -101,6 +101,14 @@
           <div id="pv-cheques-list" style="margin-top:8px;"></div>
           <div class="muted" style="font-size:var(--fs-xs);margin-top:4px;">Banco y fecha de pago son <b>obligatorios</b>. El monto del pago = suma de los cheques.</div>
         </div>
+        <div id="pv-terceros-wrap" hidden class="row-sub">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <b style="font-size:var(--fs-sm);">Cheques de terceros en cartera</b>
+            <span class="muted" id="pv-terceros-sel" style="font-size:var(--fs-xs);"></span>
+          </div>
+          <div id="pv-terceros-list" style="margin-top:8px;"></div>
+          <div class="muted" style="font-size:var(--fs-xs);margin-top:4px;">Tildá los cheques que entregás. El monto del pago = suma de los tildados. Salen de la cartera.</div>
+        </div>
       </div>
     </div>
 
@@ -124,8 +132,16 @@
         <div id="chq-flujo"></div>
       </div>
       <div class="card">
-        <h3 style="margin:0 0 8px;font-size:var(--fs-lg);">Detalle de cheques</h3>
+        <h3 style="margin:0 0 8px;font-size:var(--fs-lg);">Detalle de cheques emitidos</h3>
         <div class="tblwrap"><table class="data"><thead><tr><th>Fecha pago</th><th>Banco</th><th>N°</th><th>Proveedor</th><th>Local</th><th>Estado</th><th class="num">Monto</th><th></th></tr></thead><tbody id="chq-tbody"></tbody></table></div>
+      </div>
+      <div class="card" id="chq-cartera-card" style="margin-top:14px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+          <h3 style="margin:0;font-size:var(--fs-lg);">🧾 Cartera de cheques de terceros</h3>
+          <span class="muted" id="chq-cartera-total"></span>
+        </div>
+        <p class="resumen" style="margin:4px 0 8px;">Cheques que recibiste de clientes y tenés disponibles. Para usarlos, elegí "Cheque terceros" al pagarle a un proveedor.</p>
+        <div class="tblwrap"><table class="data"><thead><tr><th>Cobro</th><th>Banco</th><th>N°</th><th>Cliente</th><th>Librador</th><th>Local</th><th class="num">Monto</th></tr></thead><tbody id="chq-cartera-tbody"></tbody></table></div>
       </div>
     </div>
 
@@ -175,10 +191,10 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
-<script>window.APP_BUILD='2026-12-09.2';</script>
-<script src="sb-api.js?v=2026-12-09.2"></script>
-<script src="auth-guard.js?v=2026-12-09.2"></script>
-<script src="nav.js?v=2026-12-09.2"></script>
+<script>window.APP_BUILD='2026-12-10.1';</script>
+<script src="sb-api.js?v=2026-12-10.1"></script>
+<script src="auth-guard.js?v=2026-12-10.1"></script>
+<script src="nav.js?v=2026-12-10.1"></script>
 <script src="pdf-export.js?v=2026-10-22.2"></script>
 <script>
 var sb=window.sbClient;
@@ -214,7 +230,8 @@ async function iniciar(){
   var rcfg=await window.sf('getConfigGeneral'); if(rcfg.ok && rcfg.config && rcfg.config.formas_pago){ try{ var a=JSON.parse(rcfg.config.formas_pago); if(a.length) FORMAS=a.map(function(f){return f.nombre||f;}); }catch(e){} }
   poblarSuc();
   var formasPago=FORMAS.filter(function(f){ return !/cuenta\s*corriente/i.test(f); });
-  if(!formasPago.some(function(f){ return /cheque/i.test(f); })) formasPago.push('Cheque');
+  // Garantizar una opción de cheque PROPIO (emitido), aunque en config solo esté "Cheque terceros".
+  if(!formasPago.some(function(f){ return /cheque/i.test(f) && !/tercero/i.test(f); })) formasPago.push('Cheque');
   document.getElementById('pv-fp').innerHTML=formasPago.map(function(f){return '<option>'+f+'</option>';}).join('');
   toggleCaja('pv-fp','pv-caja-wrap');
   aplicarVistaAdmin();
@@ -445,7 +462,7 @@ function formasEditOpciones(){
   var base=FORMAS.filter(function(f){ return !/cuenta\s*corriente/i.test(f); });
   var out=[];
   base.forEach(function(f){ if(/efectivo/i.test(f)){ out.push('Caja del día'); out.push('Caja guardada'); } else out.push(f); });
-  if(!out.some(function(f){ return /cheque/i.test(f); })) out.push('Cheque');
+  if(!out.some(function(f){ return /cheque/i.test(f) && !/tercero/i.test(f); })) out.push('Cheque');
   return out;
 }
 function editarMovProvUI(movId, provId){
@@ -490,12 +507,48 @@ function pagarProv(provId, prov){
 }
 function cerrarPagoProv(){ pvProvSel=null; var c=document.getElementById('pv-pago-card'); if(c) c.hidden=true; }
 // ---- CHEQUES (en la orden de pago) ----
-function esFormaCheque(){ return /cheque/i.test((document.getElementById('pv-fp')||{}).value||''); }
+function formaPagoProv(){ return (document.getElementById('pv-fp')||{}).value||''; }
+function esChequeTerceros(){ return /tercero/i.test(formaPagoProv()); }
+function esFormaCheque(){ return /cheque/i.test(formaPagoProv()) && !esChequeTerceros(); }  // cheque PROPIO (emitido)
 function onFormaPagoProv(){
   toggleCaja('pv-fp','pv-caja-wrap');
-  var chq=esFormaCheque(); var w=document.getElementById('pv-cheques-wrap'); if(w) w.hidden=!chq;
-  var mo=document.getElementById('pv-monto'); if(mo){ mo.readOnly=chq; mo.style.background=chq?'#f2f4f8':''; }
+  var chq=esFormaCheque(), ter=esChequeTerceros();
+  var w=document.getElementById('pv-cheques-wrap'); if(w) w.hidden=!chq;
+  var wt=document.getElementById('pv-terceros-wrap'); if(wt) wt.hidden=!ter;
+  var mo=document.getElementById('pv-monto'); if(mo){ mo.readOnly=(chq||ter); mo.style.background=(chq||ter)?'#f2f4f8':''; }
   if(chq){ var list=document.getElementById('pv-cheques-list'); if(list && !list.children.length) addChequeRow(); sumCheques(); }
+  if(ter) cargarCarteraTerceros();
+}
+// ---- Cheques de terceros: usar los de la cartera para pagar ----
+var CARTERA_TER=[];
+async function cargarCarteraTerceros(){
+  var cont=document.getElementById('pv-terceros-list'); if(cont) cont.innerHTML='<p class="muted" style="margin:0;">Cargando cartera…</p>';
+  var r=await window.sf('getChequesCartera');
+  CARTERA_TER=(r.ok?r.cheques:[])||[];
+  if(r.sinTabla){ if(cont) cont.innerHTML='<p class="muted" style="margin:0;">Falta correr <b>cheques_terceros.sql</b> en Supabase para usar cheques de terceros.</p>'; return; }
+  pintarCarteraTerceros();
+}
+function pintarCarteraTerceros(){
+  var cont=document.getElementById('pv-terceros-list'); if(!cont) return;
+  if(!CARTERA_TER.length){ cont.innerHTML='<p class="muted" style="margin:0;">No hay cheques de terceros en cartera.</p>'; sumTerceros(); return; }
+  cont.innerHTML=CARTERA_TER.map(function(c){
+    var det=[c.banco, (c.numero?('N° '+c.numero):''), (c.cliente?('de '+c.cliente):''), (c.librador?('libr. '+c.librador):''), (c.fecha?('cobro '+c.fecha):'')].filter(Boolean).join(' · ');
+    return '<label class="chq-ter-row" style="display:flex;align-items:center;gap:8px;padding:6px 4px;border-bottom:1px solid var(--line-2);cursor:pointer;">'+
+      '<input type="checkbox" class="ter-chk" value="'+c.id+'" data-monto="'+c.monto+'" onchange="sumTerceros()">'+
+      '<span style="flex:1;font-size:var(--fs-sm);">'+esc(det||'Cheque')+'</span>'+
+      '<b style="font-size:var(--fs-sm);">'+fmt$(c.monto)+'</b></label>';
+  }).join('');
+  sumTerceros();
+}
+function sumTerceros(){
+  var s=0, n=0; document.querySelectorAll('#pv-terceros-list .ter-chk:checked').forEach(function(i){ s+=Number(i.getAttribute('data-monto'))||0; n++; });
+  if(esChequeTerceros()){ var mo=document.getElementById('pv-monto'); if(mo) mo.value=s?s.toLocaleString('es-AR',{maximumFractionDigits:2}):''; }
+  var lbl=document.getElementById('pv-terceros-sel'); if(lbl) lbl.textContent=n?(n+' seleccionado(s) · '+fmt$(s)):'';
+  return s;
+}
+function readTercerosIds(){
+  var ids=[]; document.querySelectorAll('#pv-terceros-list .ter-chk:checked').forEach(function(i){ ids.push(Number(i.value)); });
+  return ids;
 }
 function addChequeRow(){
   var list=document.getElementById('pv-cheques-list'); var d=document.createElement('div'); d.className='chq-row';
@@ -527,13 +580,17 @@ function readCheques(){
 }
 async function movProv(){
   var id=pvProvSel; var tipo=document.getElementById('pv-tipo').value;
-  var cheques=null;
+  var cheques=null, chequesTercerosIds=null;
   if(esFormaCheque()){
     if(tipo!=='pago'){ toast('El cheque es para un pago, no un cargo','error'); return; }
     sumCheques(); var rc=readCheques();
     if(rc.error){ toast(rc.error,'error'); return; }
     if(!rc.cheques.length){ toast('Cargá al menos un cheque','error'); return; }
     cheques=rc.cheques;
+  } else if(esChequeTerceros()){
+    if(tipo!=='pago'){ toast('El cheque de terceros es para un pago, no un cargo','error'); return; }
+    sumTerceros(); chequesTercerosIds=readTercerosIds();
+    if(!chequesTercerosIds.length){ toast('Tildá al menos un cheque de la cartera','error'); return; }
   }
   var monto=parseMiles(document.getElementById('pv-monto').value);
   if(!id){ toast('Elegí un proveedor (botón Pagar)','error'); return; } if(!(monto>0)){ toast('Poné un monto','error'); return; }
@@ -541,10 +598,10 @@ async function movProv(){
   // "Pagó (sucursal)": si otra sucursal puso la plata, impacta en el saldo entre grupos.
   var pw=document.getElementById('pv-pagado-wrap'), pagadoPor=null;
   if(tipo==='pago' && pw && !pw.hidden){ var pv=(document.getElementById('pv-pagado')||{}).value; if(pv && pv!==sucActual) pagadoPor=pv; }
-  var r=await window.sp('registrarPagoProveedor',{proveedorId:id, sucursal:sucActual, pagadoPor:pagadoPor, tipo:tipo, monto:monto, formaPago:efectivaForma('pv-fp','pv-caja'), descripcion:(tipo==='cargo'?'Cargo manual':'Pago a proveedor'), observaciones:obs, cheques:cheques});
+  var r=await window.sp('registrarPagoProveedor',{proveedorId:id, sucursal:sucActual, pagadoPor:pagadoPor, tipo:tipo, monto:monto, formaPago:efectivaForma('pv-fp','pv-caja'), descripcion:(tipo==='cargo'?'Cargo manual':'Pago a proveedor'), observaciones:obs, cheques:cheques, chequesTercerosIds:chequesTercerosIds});
   if(!r.ok){ toast('Error: '+r.error,'error'); return; }
   if(r.warn){ toast(r.warn,'error'); }
-  document.getElementById('pv-monto').value=''; document.getElementById('pv-obs').value=''; document.getElementById('pv-cheques-list').innerHTML=''; toast('Registrado'); cerrarPagoProv(); renderDeudas();
+  document.getElementById('pv-monto').value=''; document.getElementById('pv-obs').value=''; document.getElementById('pv-cheques-list').innerHTML=''; var tl=document.getElementById('pv-terceros-list'); if(tl) tl.innerHTML=''; toast('Registrado'); cerrarPagoProv(); renderDeudas();
 }
 // ---- LISTADO DE CHEQUES EMITIDOS ----
 var CHEQUES=[];
@@ -563,14 +620,21 @@ function chqAnulado(c){ return /anulad/i.test(c.estado||''); }
 function chqDebitado(c){ return /pagad|debitad/i.test(c.estado||''); }
 function chqPendiente(c){ return !chqAnulado(c) && !chqDebitado(c); }
 function chqEstadoTxt(c){ return chqAnulado(c)?'anulado':(chqDebitado(c)?'debitado':'pendiente'); }
+function esTerceros(c){ return (c.tipo||'emitido')==='terceros'; }
 function chequesFiltrados(){
   var q=(document.getElementById('chq-buscar').value||'').trim().toLowerCase();
   var ver=(document.getElementById('chq-ver')||{}).value||'pend';
   return CHEQUES.filter(function(c){
+    if(esTerceros(c)) return false;  // los de terceros van en su propia cartera, no acá
     if(ver==='pend' && !chqPendiente(c)) return false;
     if(ver==='deb' && !chqDebitado(c)) return false;
     return !q || (c.banco+' '+c.proveedor+' '+c.numero).toLowerCase().indexOf(q)>=0;
   });
+}
+// Cheques de terceros EN CARTERA (disponibles), respetando el buscador.
+function carteraTerceros(){
+  var q=(document.getElementById('chq-buscar').value||'').trim().toLowerCase();
+  return CHEQUES.filter(function(c){ return esTerceros(c) && (c.estado==='en_cartera') && (!q || (c.banco+' '+c.cliente+' '+c.librador+' '+c.numero).toLowerCase().indexOf(q)>=0); });
 }
 // Agrupa por fecha de pago -> {fecha, n, total} ordenado, con acumulado
 function flujoPorFecha(arr){
@@ -623,9 +687,21 @@ function pintarCheques(){
   var total=vig.reduce(function(s,c){ return s+(c.monto||0); },0);
   var deb=arr.filter(chqDebitado), totDeb=deb.reduce(function(s,c){ return s+(c.monto||0); },0);
   var nAnul=arr.filter(chqAnulado).length;
-  document.getElementById('chq-total').innerHTML='Pendiente: <b>'+fmt$(total)+'</b> · '+vig.length+' cheque(s)'+
+  // Neteo: emitidos pendientes (plata que sale) menos cheques de terceros en cartera
+  // (plata que entra / podés usar para pagar). Neto = lo que realmente te falta cubrir.
+  var cart=carteraTerceros(); var totCart=cart.reduce(function(s,c){ return s+(c.monto||0); },0);
+  var neto=total-totCart;
+  document.getElementById('chq-total').innerHTML='Emitidos pend.: <b>'+fmt$(total)+'</b> · '+vig.length+' cheque(s)'+
+    (totCart?(' <span class="muted">· en cartera (terceros) '+fmt$(totCart)+' ('+cart.length+')</span> · <b>Neto: '+fmt$(neto)+'</b>'):'')+
     (deb.length?(' <span class="muted">· debitados '+fmt$(totDeb)+' ('+deb.length+')</span>'):'')+
     (nAnul?(' <span class="muted">(+'+nAnul+' anulado'+(nAnul!==1?'s':'')+')</span>'):'');
+  // Cartera de terceros (tabla propia)
+  var ctb=document.getElementById('chq-cartera-tbody'); if(ctb){
+    ctb.innerHTML = cart.length ? cart.slice().sort(function(a,b){ return String(a.fecha||'').localeCompare(String(b.fecha||'')); }).map(function(c){
+      return '<tr><td>'+fechaCorta(c.fecha)+'</td><td>'+(c.banco||'')+'</td><td>'+(c.numero||'')+'</td><td>'+(c.cliente||'')+'</td><td>'+(c.librador||'')+'</td><td>'+(c.local||'')+'</td><td class="num">'+fmt$(c.monto)+'</td></tr>';
+    }).join('') : '<tr><td colspan="7" class="muted">No hay cheques de terceros en cartera.</td></tr>';
+  }
+  var ctot=document.getElementById('chq-cartera-total'); if(ctot) ctot.innerHTML=cart.length?('Total en cartera: <b>'+fmt$(totCart)+'</b> · '+cart.length+' cheque(s)'):'';
   // flujo por semana (solo pendientes)
   renderFlujoSemanal(vig);
   // detalle

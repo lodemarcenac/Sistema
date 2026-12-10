@@ -610,17 +610,33 @@
     getCheques: async function(params){
       params=params||{};
       var m=await sucIdMap();
-      var q=sb.from('cheques').select('id,proveedor_id,sucursal_id,banco,numero,fecha_pago,monto,estado,concepto,prov:proveedores(nombre)').order('fecha_pago',{ascending:true}).limit(5000);
-      if(params.sucursal){ var sid=m[params.sucursal]; if(sid) q=q.eq('sucursal_id',sid); }
-      if(params.sucursales){ var sids=String(params.sucursales).split(',').map(function(s){return s.trim();}).filter(Boolean).map(function(n){return m[n];}).filter(function(x){return x!=null;}); if(sids.length) q=q.in('sucursal_id',sids); }
-      if(params.proveedorId) q=q.eq('proveedor_id',params.proveedorId);
-      if(params.estado) q=q.eq('estado',params.estado);
-      if(params.desde) q=q.gte('fecha_pago',params.desde);
-      if(params.hasta) q=q.lte('fecha_pago',params.hasta);
-      var r=await q;
+      // Trae emitidos y de terceros (misma tabla, columna tipo). Tolera que falten
+      // las columnas de terceros (cheques_terceros.sql sin correr): reintenta sin ellas.
+      var selFull='id,proveedor_id,sucursal_id,banco,numero,fecha_pago,monto,estado,concepto,tipo,librador,cliente_id,prov:proveedores(nombre),cli:clientes(nombre)';
+      var selBase='id,proveedor_id,sucursal_id,banco,numero,fecha_pago,monto,estado,concepto,prov:proveedores(nombre)';
+      function build(sel){
+        var q=sb.from('cheques').select(sel).order('fecha_pago',{ascending:true}).limit(5000);
+        if(params.sucursal){ var sid=m[params.sucursal]; if(sid) q=q.eq('sucursal_id',sid); }
+        if(params.sucursales){ var sids=String(params.sucursales).split(',').map(function(s){return s.trim();}).filter(Boolean).map(function(n){return m[n];}).filter(function(x){return x!=null;}); if(sids.length) q=q.in('sucursal_id',sids); }
+        if(params.proveedorId) q=q.eq('proveedor_id',params.proveedorId);
+        if(params.estado) q=q.eq('estado',params.estado);
+        if(params.desde) q=q.gte('fecha_pago',params.desde);
+        if(params.hasta) q=q.lte('fecha_pago',params.hasta);
+        return q;
+      }
+      var r=await build(selFull);
+      if(r.error && /tipo|librador|cliente_id|clientes/i.test(r.error.message||'')) r=await build(selBase);
       if(r.error){ if(/relation|does not exist|schema cache|could not find/i.test(r.error.message||'')) return {ok:true, cheques:[], sinTabla:true}; throw r.error; }
       var sn=await sb.from('sucursales').select('id,nombre'); var idToName={}; (sn.data||[]).forEach(function(s){ idToName[s.id]=s.nombre; });
-      return {ok:true, cheques:(r.data||[]).map(function(c){ return { id:c.id, proveedor:(c.prov?c.prov.nombre:''), proveedorId:c.proveedor_id, local:idToName[c.sucursal_id]||'', banco:c.banco||'', numero:c.numero||'', fecha:c.fecha_pago, monto:Number(c.monto)||0, estado:c.estado||'emitido', concepto:c.concepto||'' }; })};
+      return {ok:true, cheques:(r.data||[]).map(function(c){ return { id:c.id, tipo:(c.tipo||'emitido'), proveedor:(c.prov?c.prov.nombre:''), proveedorId:c.proveedor_id, cliente:(c.cli?c.cli.nombre:''), clienteId:c.cliente_id, librador:c.librador||'', local:idToName[c.sucursal_id]||'', banco:c.banco||'', numero:c.numero||'', fecha:c.fecha_pago, monto:Number(c.monto)||0, estado:c.estado||'emitido', concepto:c.concepto||'' }; })};
+    },
+    // Cheques de terceros EN CARTERA (disponibles para usar en un pago a proveedor).
+    getChequesCartera: async function(params){
+      params=params||{};
+      var r=await sb.from('cheques').select('id,sucursal_id,banco,numero,fecha_pago,monto,librador,cliente_id,cli:clientes(nombre)').eq('tipo','terceros').eq('estado','en_cartera').order('fecha_pago',{ascending:true}).limit(2000);
+      if(r.error){ if(/tipo|does not exist|schema cache|could not find|relation/i.test(r.error.message||'')) return {ok:true, cheques:[], sinTabla:true}; throw r.error; }
+      var sn=await sb.from('sucursales').select('id,nombre'); var idToName={}; (sn.data||[]).forEach(function(s){ idToName[s.id]=s.nombre; });
+      return {ok:true, cheques:(r.data||[]).map(function(c){ return { id:c.id, cliente:(c.cli?c.cli.nombre:''), librador:c.librador||'', local:idToName[c.sucursal_id]||'', banco:c.banco||'', numero:c.numero||'', fecha:c.fecha_pago, monto:Number(c.monto)||0 }; })};
     },
     // ENCARGOS (señas): pendientes por sucursal (o el estado que se pida).
     getEncargos: async function(params){
@@ -1208,6 +1224,18 @@
           await sb.from('cuentas_internas').insert({ local_origen:recibeId, local_destino:adminId, tipo:'cobro_cta_cte', concepto:'Cobró cta cte de cliente de otro local', monto:Number(p.monto)||0, ref:('cliente:'+p.clienteId) });
         }
       }
+      // Cheques de TERCEROS: el cliente pagó con uno o más cheques. Quedan en
+      // cartera (tipo='terceros', estado='en_cartera') para usarlos después en un
+      // pago a proveedor. Se atan al cobro (cobro_id) para poder revertir.
+      if((p.tipo||'pago')!=='cargo' && Array.isArray(p.cheques) && p.cheques.length){
+        var chT=p.cheques.map(function(c){ return { cliente_id:p.clienteId, sucursal_id:recibeId, banco:((c.banco||'').toString().trim()||null), numero:((c.numero||'').toString().trim()||null), librador:((c.librador||'').toString().trim()||null), fecha_pago:(c.fecha||null), monto:Number(c.monto)||0, estado:'en_cartera', tipo:'terceros', concepto:'Cheque de terceros (cobro cta cte)', cobro_id:movId }; });
+        var rcT=await sb.from('cheques').insert(chT);
+        if(rcT.error){
+          var msgT=(rcT.error.message||'');
+          if(/tipo|cliente_id|librador|cobro_id|column/i.test(msgT)) return {ok:true, warn:'El cobro se registró, pero no se guardaron los cheques de terceros — corré cheques_terceros.sql en Supabase.'};
+          return {ok:true, warn:'El cobro se registró, pero no se guardaron los cheques: '+msgT};
+        }
+      }
       return {ok:true};
     },
     // Elimina un pago MANUAL de cuenta corriente de cliente (no los movimientos que
@@ -1215,6 +1243,16 @@
     // Revierte también el cruce entre locales (cobro_cta_cte) si el pago lo generó.
     eliminarPagoCC: async function(p){
       var mov=await _pagoCCManual(p&&p.id); if(mov.error) return {ok:false, error:mov.error};
+      // Cheques de terceros de este cobro: si alguno ya se USÓ en un pago a
+      // proveedor, no se puede borrar el cobro (primero hay que revertir ese pago).
+      // Si siguen en cartera, se anulan junto con el cobro.
+      try{
+        var cht=await sb.from('cheques').select('id,estado').eq('cobro_id',mov.id).eq('tipo','terceros');
+        if(!cht.error && (cht.data||[]).length){
+          if((cht.data||[]).some(function(c){ return c.estado==='usado'; })) return {ok:false, error:'Este cobro tiene un cheque de terceros que ya usaste para pagarle a un proveedor. Primero revertí ese pago (en Cheques) y después borrá el cobro.'};
+          await sb.from('cheques').update({ estado:'anulado' }).eq('cobro_id',mov.id).eq('tipo','terceros');
+        }
+      }catch(e){}
       var ci=await _cruceDePagoCC(mov);
       var d=await sb.from('cuenta_corriente').delete().eq('id',mov.id).select('id'); if(d.error) throw d.error;
       if(!(d.data||[]).length) return {ok:false, error:'No se pudo eliminar el pago (sin permiso sobre la cuenta corriente).'};
@@ -1381,6 +1419,13 @@
           return {ok:true, warn:'El pago se registró, pero no se pudieron guardar los cheques (¿falta correr cheques_schema.sql?): '+rc.error.message};
         }
       }
+      // Cheques de TERCEROS usados para este pago: salen de la cartera (estado
+      // 'usado') y se atan al pago vía usado_deuda_id (sin cascada: al anular el
+      // pago el cheque vuelve a la cartera, no se borra).
+      if((p.tipo||'pago')==='pago' && Array.isArray(p.chequesTercerosIds) && p.chequesTercerosIds.length){
+        var ut=await sb.from('cheques').update({ estado:'usado', usado_deuda_id:deudaId }).in('id', p.chequesTercerosIds).eq('tipo','terceros').eq('estado','en_cartera');
+        if(ut.error) return {ok:true, warn:'El pago se registró, pero no se pudo marcar el/los cheque(s) de terceros como usados: '+ut.error.message};
+      }
       return {ok:true};
     },
     // Borra un movimiento de cuenta de proveedor (cargo manual o pago). Mismo acceso que cargarlo.
@@ -1395,6 +1440,8 @@
         return {ok:false, error:'Este movimiento viene de una compra o gasto. Borralo o anulalo desde Compras o Gastos.'};
       }
       var d=await sb.from('deuda_proveedores').delete().eq('id',p.id); if(d.error) throw d.error;
+      // Cheques de terceros usados en este pago: vuelven a la cartera.
+      try{ await sb.from('cheques').update({ estado:'en_cartera', usado_deuda_id:null }).eq('usado_deuda_id',p.id).eq('tipo','terceros'); }catch(e){}
       // Revertir el cruce cross-group de este pago, si lo hubo (atado por ref=deuda:<id>).
       try{ await sb.from('cuentas_internas').delete().in('tipo',['pago_proveedor_cruzado','pago_proveedor_directo']).eq('ref','deuda:'+p.id); }catch(e){}
       if((mov.tipo||'')==='pago' && mov.fondo==='reserva' && mov.sucursal_id && (Number(mov.monto)||0)>0){
@@ -1449,7 +1496,8 @@
         var g=await sb.from('deuda_proveedores').select('id,sucursal_id,tipo,monto,fondo').eq('id',ch.deuda_id).maybeSingle();
         if(!g.error && g.data){
           var mov=g.data;
-          var d=await sb.from('deuda_proveedores').delete().eq('id',mov.id); if(d.error) throw d.error;  // cascada: borra los cheques del pago
+          var d=await sb.from('deuda_proveedores').delete().eq('id',mov.id); if(d.error) throw d.error;  // cascada: borra los cheques EMITIDOS del pago
+          try{ await sb.from('cheques').update({ estado:'en_cartera', usado_deuda_id:null }).eq('usado_deuda_id',mov.id).eq('tipo','terceros'); }catch(e){}  // cheques de terceros: vuelven a la cartera
           try{ await sb.from('cuentas_internas').delete().in('tipo',['pago_proveedor_cruzado','pago_proveedor_directo']).eq('ref','deuda:'+mov.id); }catch(e){}  // revertir cruce entre grupos si lo hubo
           if((mov.tipo||'')==='pago' && mov.fondo==='reserva' && mov.sucursal_id && (Number(mov.monto)||0)>0){
             await sb.from('efectivo_reserva_mov').insert({ sucursal_id:mov.sucursal_id, tipo:'ingreso', monto:Number(mov.monto)||0, concepto:'Reversa pago a proveedor (cheque anulado)' });
