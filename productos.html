@@ -204,10 +204,10 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script>window.APP_BUILD='2026-12-10.1';</script>
-<script src="sb-api.js?v=2026-12-10.1"></script>
-<script src="auth-guard.js?v=2026-12-10.1"></script>
-<script src="nav.js?v=2026-12-10.1"></script>
+<script>window.APP_BUILD='2026-12-10.2';</script>
+<script src="sb-api.js?v=2026-12-10.2"></script>
+<script src="auth-guard.js?v=2026-12-10.2"></script>
+<script src="nav.js?v=2026-12-10.2"></script>
 <script>
 var sb = window.sbClient;
 var PRODS = {};   // codigo -> {..., precio:{lista:val}}
@@ -343,10 +343,12 @@ async function exportarProductos(){
 // Si la categoría no tiene productos, usa el próximo libre global.
 // Normaliza nombre de categoría para comparar sin acentos ni mayúsculas (Almacén == almacen).
 function normCat(s){ return String(s==null?'':s).trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,''); }
-function sugerirCodigo(){
-  var catName=(document.getElementById('a-cat').value||'').trim();
-  var codInput=document.getElementById('a-cod'); if(!codInput) return;
-  if(!catName){ return; }
+// Calcula el próximo código interno libre para una categoría, respetando su rango
+// (codigo_desde/hasta). Ignora no-numéricos y códigos de barras (EAN, >=7 dígitos).
+// Devuelve {desde,hasta,cand,lleno} o null si no hay categoría. Reutilizable por el
+// alta y por el cambio de categoría.
+function proximoCodigoCat(catName){
+  catName=String(catName||'').trim(); if(!catName) return null;
   var cat=normCat(catName);
   var catObj=(CATS||[]).find(function(c){ return normCat(c.nombre)===cat; });
   var desde=(catObj && catObj.codigoDesde!=='' && catObj.codigoDesde!=null)?Number(catObj.codigoDesde):null;
@@ -365,8 +367,15 @@ function sugerirCodigo(){
   else if(maxCat>0){ cand=maxCat+1; }                    // sin rango definido: sigue el de la categoría
   else { cand=maxGlobal+1; }                             // categoría nueva sin rango: próximo global
   while(usados[cand]) cand++;                            // nunca pisar un código ya existente
-  if(hasta!=null && cand>hasta){ toast('El rango de "'+catName+'" ('+desde+'–'+hasta+') está lleno. Ampliá el rango en Categorías.','error'); }
-  codInput.value=String(cand);
+  return {desde:desde, hasta:hasta, cand:cand, lleno:(hasta!=null && cand>hasta)};
+}
+function sugerirCodigo(){
+  var catName=(document.getElementById('a-cat').value||'').trim();
+  var codInput=document.getElementById('a-cod'); if(!codInput) return;
+  if(!catName){ return; }
+  var info=proximoCodigoCat(catName); if(!info) return;
+  if(info.lleno){ toast('El rango de "'+catName+'" ('+info.desde+'–'+info.hasta+') está lleno. Ampliá el rango en Categorías.','error'); }
+  codInput.value=String(info.cand);
 }
 function poblarAlta(){
   // Categorías: las de la tabla (CATS, aunque no tengan productos) + las que usan los productos.
@@ -392,6 +401,39 @@ async function editarNombre(cod,val){
   if(!r.ok){ toast('Error: '+r.error,'error'); return; }
   if(PRODS[cod]) PRODS[cod].nombre=val;
   toast('Nombre actualizado');
+}
+// Cambiar la categoría de un producto. Es RETROACTIVO: además de reasignar el
+// producto, reescribe la categoría guardada en sus ventas viejas, así los reportes
+// por categoría (ranking/pivot/detalle) también reflejan la corrección en el histórico.
+async function editarCategoria(cod,val){
+  if(sinPermiso('productos.editar_nombre','No tenés permiso para cambiar la categoría')){ render(); return; }
+  val=String(val||'').trim();
+  if(!val){ toast('Elegí una categoría','error'); render(); return; }
+  var ant=(PRODS[cod]||{}).categoria||'';
+  if(val===ant) return;
+  var r=await window.sp('setCategoriaProducto',{codigo:cod,categoria:val});
+  if(!r.ok){ toast('Error: '+(r.error||'?'),'error'); render(); return; }
+  if(PRODS[cod]) PRODS[cod].categoria=r.categoria||val;
+  poblarAlta();   // la categoría nueva puede no existir aún en los filtros/listas
+  toast('Categoría: '+(r.categoria||val)+(r.backfill?(' — '+r.backfill+' venta'+(r.backfill>1?'s':'')+' del histórico reclasificada'+(r.backfill>1?'s':'')):''));
+  // Código interno atento a la categoría: si el código es interno COMÚN (numérico y
+  // < 7 dígitos, o sea NO un EAN) y la categoría nueva tiene rango definido, y el
+  // código quedó FUERA de ese rango, ofrecer reubicarlo al próximo libre del bloque.
+  // Los EAN (códigos de barras) no se tocan nunca.
+  var esComun=/^\d+$/.test(String(cod)) && String(cod).length<7;
+  if(!esComun) return;
+  var info=proximoCodigoCat(val);
+  if(!info || info.desde==null) return;                 // sin rango no hay numeración que respetar
+  var n=parseInt(cod,10);
+  var dentro=(n>=info.desde) && (info.hasta==null || n<=info.hasta);
+  if(dentro) return;                                    // ya está dentro del bloque
+  if(info.lleno){ toast('El código '+cod+' queda fuera del rango de "'+val+'" ('+info.desde+'–'+info.hasta+'), pero el rango está lleno. Ampliá el rango en Categorías y cambiá el código a mano.','error'); return; }
+  var esPes=((PRODS[cod]||{}).tipo!=='unidad');
+  if(!confirm('El código interno '+cod+' quedó fuera del rango de "'+val+'" ('+info.desde+'–'+(info.hasta==null?'∞':info.hasta)+').\n\n¿Reasignarlo al próximo libre de la categoría ('+info.cand+')?\nLas ventas, el stock y los precios NO se pierden (van por id interno).'+(esPes?'\n\n⚠ Es PESABLE: actualizá también el PLU en la balanza (Qendra) o escaneará mal.':''))) return;
+  var rc=await window.sp('setCodigoProducto',{codigo:cod, nuevo:String(info.cand)});
+  if(!rc.ok){ toast('No se pudo cambiar el código: '+(rc.error||'?'),'error'); return; }
+  toast('Código cambiado a '+info.cand+(esPes?' — acordate de actualizar la balanza':''));
+  iniciar();
 }
 // Cambiar el código interno (PLU) de un producto existente. Seguro para el histórico
 // (ventas/stock/precios van por id interno), pero en pesables hay que reprogramar la balanza.
@@ -831,7 +873,9 @@ function render(){
       '<td>'+(puedeAccion('productos.editar_nombre')
         ? '<input class="cell" type="text" value="'+escAttr(p.nombre||'')+'" onchange="editarNombre(\''+cod+'\',this.value)" style="min-width:150px;text-align:left;">'
         : (p.nombre||''))+'</td>'+
-      '<td>'+(p.categoria||'')+'</td><td>'+pill+'</td>'+
+      '<td>'+(puedeAccion('productos.editar_nombre')
+        ? '<input class="cell" type="text" list="cats-list" value="'+escAttr(p.categoria||'')+'" title="Cambiar categoría (retroactivo: corrige también los reportes del histórico)" onchange="editarCategoria(\''+cod+'\',this.value)" style="min-width:130px;text-align:left;">'
+        : (p.categoria||''))+'</td><td>'+pill+'</td>'+
       '<td class="num"><input class="cell" type="number" step="0.01" value="'+(p.costo==null?'':p.costo)+'" onchange="editarCosto(\''+cod+'\',this.value)"></td>'+
       '<td class="num"><input class="cell" type="number" step="0.1" placeholder="cat" value="'+(p.margenOverride==null?'':p.margenOverride)+'" onchange="editarMargen(\''+cod+'\',this.value)"></td>'+
       LISTAS.map(function(l){

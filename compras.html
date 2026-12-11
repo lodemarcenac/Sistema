@@ -93,6 +93,14 @@
           <div id="c-cheques-list" style="margin-top:8px;"></div>
           <div class="muted" style="font-size:var(--fs-xs);margin-top:4px;">Banco y fecha de pago son <b>obligatorios</b>. <span id="c-cheques-sum"></span></div>
         </div>
+        <div id="c-terceros-wrap" hidden class="row-sub">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <b style="font-size:var(--fs-sm);">Cheques de terceros en cartera</b>
+            <span class="muted" id="c-terceros-sum" style="font-size:var(--fs-xs);"></span>
+          </div>
+          <div id="c-terceros-list" style="margin-top:8px;"></div>
+          <div class="muted" style="font-size:var(--fs-xs);margin-top:4px;">Tildá los cheques que entregás. Salen de la cartera.</div>
+        </div>
         <p class="hint muted" style="margin:4px 0 0;">Con <b>Cuenta corriente</b> queda como deuda del proveedor; con otra forma se registra como pagada.</p>
         <div style="margin-top:12px;"><button class="btn" onclick="crearCompraUI()">Empezar compra →</button></div>
       </div>
@@ -117,6 +125,14 @@
           </div>
           <div id="ce-cheques-list" style="margin-top:8px;"></div>
           <div class="muted" style="font-size:var(--fs-xs);margin-top:4px;">Banco y fecha de pago son <b>obligatorios</b>. <span id="ce-cheques-sum"></span></div>
+        </div>
+        <div id="ce-terceros-wrap" hidden class="row-sub" style="margin-bottom:10px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <b style="font-size:var(--fs-sm);">Cheques de terceros en cartera</b>
+            <span class="muted" id="ce-terceros-sum" style="font-size:var(--fs-xs);"></span>
+          </div>
+          <div id="ce-terceros-list" style="margin-top:8px;"></div>
+          <div class="muted" style="font-size:var(--fs-xs);margin-top:4px;">Tildá los cheques que entregás. Salen de la cartera.</div>
         </div>
         <div class="abm-nueva" style="align-items:end;">
           <div style="grid-column:span 2;"><label>Producto</label><input id="ci-cod" class="prod-ac" autocomplete="off" placeholder="código o nombre" onchange="ciProd(this)"></div>
@@ -174,6 +190,14 @@
           <div id="g-cheques-list" style="margin-top:8px;"></div>
           <div class="muted" style="font-size:var(--fs-xs);margin-top:4px;">Banco y fecha de pago son <b>obligatorios</b>. <span id="g-cheques-sum"></span></div>
         </div>
+        <div id="g-terceros-wrap" hidden class="row-sub">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <b style="font-size:var(--fs-sm);">Cheques de terceros en cartera</b>
+            <span class="muted" id="g-terceros-sum" style="font-size:var(--fs-xs);"></span>
+          </div>
+          <div id="g-terceros-list" style="margin-top:8px;"></div>
+          <div class="muted" style="font-size:var(--fs-xs);margin-top:4px;">Tildá los cheques que entregás. Salen de la cartera.</div>
+        </div>
         <div style="margin-top:12px;"><button class="btn" onclick="guardarGastoUI()">Guardar gasto</button> <button class="btn-sec" id="g-cancel" hidden onclick="cancelarEdicionGasto()">Cancelar edición</button></div>
       </div>
       <div class="card p0">
@@ -229,16 +253,17 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script>window.APP_BUILD='2026-12-10.1';</script>
-<script src="sb-api.js?v=2026-12-10.1"></script>
-<script src="auth-guard.js?v=2026-12-10.1"></script>
-<script src="nav.js?v=2026-12-10.1"></script>
+<script>window.APP_BUILD='2026-12-10.2';</script>
+<script src="sb-api.js?v=2026-12-10.2"></script>
+<script src="auth-guard.js?v=2026-12-10.2"></script>
+<script src="nav.js?v=2026-12-10.2"></script>
 <script>
 var sb=window.sbClient;
 var PRODS={}, SUCS=[], PROVS=[], CG=[], FORMAS=['Efectivo','Tarjeta','Virtual','Cuenta Corriente'];
 var sucActual='', GASTOS=[], gastoEditId=null, SUCID={};
 var PROVS_LOCAL=[], PROV_LOCS={}, REP_DEF={}, REPCAT={};  // PROVS_LOCAL: proveedores del local donde estás parado; PROV_LOCS: {provId:[locales]}; REP_DEF: reparto general por local; REPCAT: {catId:{localNombre:pct}} por categoría (manda este)
 function fmt$(n){ return '$'+Math.round(Number(n)||0).toLocaleString('es-AR'); }
+function esc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 // Cantidad (kg/unidad) con separador decimal AR (coma) y hasta 3 decimales.
 function fmtCant(n){ return (Number(n)||0).toLocaleString('es-AR',{minimumFractionDigits:0,maximumFractionDigits:3}); }
 // Monto con separador de miles mientras se tipea (ej. 1.250.000). Guarda el nº crudo con parseMiles().
@@ -268,7 +293,7 @@ async function iniciar(){
   var rpr=await window.sf('getProveedores'); PROVS=(rpr.ok?rpr.proveedores:[])||[];
   var rcg=await window.sf('getCategoriasGasto'); CG=(rcg.ok?rcg.categorias:[])||[];
   var rc=await window.sf('getConfigGeneral'); if(rc.ok && rc.config && rc.config.formas_pago){ try{ var a=JSON.parse(rc.config.formas_pago); if(a.length) FORMAS=a.filter(function(f){return (f&&typeof f==='object')?(f.pago!==false):true;}).map(function(f){return f.nombre||f;}); }catch(e){} }
-  if(!FORMAS.some(function(f){ return /cheque/i.test(f); })) FORMAS.push('Cheque');
+  if(!FORMAS.some(function(f){ return /cheque/i.test(f) && !/tercero/i.test(f); })) FORMAS.push('Cheque');
   if(rc.ok && rc.config && rc.config.reparto_default){ try{ REP_DEF=JSON.parse(rc.config.reparto_default)||{}; }catch(e){ REP_DEF={}; } }
   var rr=await window.sf('getReparto'); REPCAT={}; if(rr.ok){ (rr.reparto||[]).forEach(function(x){ var nom=SUCID[x.sucursalId]; if(!nom) return; REPCAT[x.categoriaId]=REPCAT[x.categoriaId]||{}; REPCAT[x.categoriaId][nom]=Number(x.porcentaje)||0; }); }
   poblarSuc(); poblarSelects(); await cargarProveedoresLocal();
@@ -335,7 +360,7 @@ document.addEventListener('click', function(e){ var p=document.getElementById('a
 var COMPRA_ID=null, COMPRA_TOTAL_FC=0;
 // Forma de pago de la compra: Cuenta corriente => todo a cuenta; otra => pagada (muestra sub-selector de caja si es efectivo).
 function onFormaCompra(){ toggleCaja('c-fp','c-caja-wrap'); toggleChequesUI('c-fp','c-cheques-wrap','c-cheques-list','c-cheques-sum'); }
-function onFormaCompraEdit(){ toggleCaja('ce-fp','ce-caja-wrap'); toggleChequesUI('ce-fp','ce-cheques-wrap','ce-cheques-list','ce-cheques-sum'); }
+function onFormaCompraEdit(){ toggleCaja('ce-fp','ce-caja-wrap'); toggleChequesUI('ce-fp','ce-cheques-wrap','ce-cheques-list','ce-cheques-sum', COMPRA_ID?('compra:'+COMPRA_ID):null); }
 // Rellena el listado de cheques del editor con los cheques ya existentes de la compra.
 function fillChequeRows(listId, cheques){
   var list=document.getElementById(listId); if(!list) return;
@@ -385,7 +410,7 @@ async function crearCompraUI(){
   var forma=efectivaForma('c-fp','c-caja');
   var pago=/cuenta\s*corriente/i.test(forma)?0:totalFC;   // cuenta corriente = queda a deber; otra forma = pagada
   // Pago con cheque: se piden los mismos datos que en una orden de pago y luego alimentan "Cheques emitidos".
-  var cheques=null;
+  var cheques=null, tercerosIds=null;
   if(esFormaCheque('c-fp')){
     var rc=readCheques('c-cheques-list');
     if(rc.error){ toast(rc.error,'error'); return; }
@@ -393,12 +418,21 @@ async function crearCompraUI(){
     var sumChq=rc.cheques.reduce(function(a,c){ return a+(c.monto||0); },0);
     if(Math.abs(sumChq-totalFC)>=0.5 && !confirm('La suma de los cheques ('+fmt$(sumChq)+') no coincide con el total de la factura ('+fmt$(totalFC)+'). ¿Continuar igual?')) return;
     cheques=rc.cheques;
+  } else if(esChequeTerceros('c-fp')){
+    tercerosIds=readTercerosIdsUI('c-terceros-list');
+    if(!tercerosIds.length){ toast('Tildá al menos un cheque de la cartera','error'); return; }
+    var sumT=sumTercerosUI('c-terceros-list','c-terceros-sum');
+    if(Math.abs(sumT-totalFC)>=0.5 && !confirm('La suma de los cheques de terceros ('+fmt$(sumT)+') no coincide con el total de la factura ('+fmt$(totalFC)+'). ¿Continuar igual?')) return;
   }
   var r=await window.sp('crearCompra',{compra:{ sucursal:sucActual, proveedor_id:provId, cuenta_id:null, comprobante:document.getElementById('c-comp').value.trim(), total:totalFC, pago_monto:pago, forma_pago:forma }});
   if(!r.ok){ toast('Error: '+r.error,'error'); return; }
   if(cheques && r.compra_id){
     var rq=await window.sp('guardarCheques',{ compraId:r.compra_id, proveedorId:Number(provId)||null, sucursal:sucActual, cheques:cheques, concepto:'Compra'+(comp?(' '+comp):'') });
     if(rq && rq.warn) toast(rq.warn,'error');
+  }
+  if(tercerosIds && r.compra_id){
+    var rt=await window.sp('usarChequesTerceros',{ ref:'compra:'+r.compra_id, ids:tercerosIds });
+    if(rt && (rt.warn||rt.error)) toast(rt.warn||rt.error,'error');
   }
   var pnom=(PROVS_LOCAL.find(function(p){return String(p.id)===String(provId);})||{}).nombre||'';
   var titulo=pnom+(document.getElementById('c-comp').value?(' · '+document.getElementById('c-comp').value.trim()):'');
@@ -451,7 +485,7 @@ async function confirmarCompraUI(){
   var total=parseMiles(document.getElementById('ce-total').value);
   var forma=efectivaForma('ce-fp','ce-caja');
   // Si la forma es cheque, validar los cheques antes de confirmar.
-  var chequesNuevos=[];
+  var chequesNuevos=[], tercerosIdsE=null;
   if(esFormaCheque('ce-fp')){
     var rcq=readCheques('ce-cheques-list');
     if(rcq.error){ toast(rcq.error,'error'); return; }
@@ -459,7 +493,12 @@ async function confirmarCompraUI(){
     var sumChq=rcq.cheques.reduce(function(a,c){ return a+(c.monto||0); },0);
     if(Math.abs(sumChq-total)>=0.5 && !confirm('La suma de los cheques ('+fmt$(sumChq)+') no coincide con el total ('+fmt$(total)+'). ¿Continuar igual?')) return;
     chequesNuevos=rcq.cheques;
-  }
+  } else if(esChequeTerceros('ce-fp')){
+    tercerosIdsE=readTercerosIdsUI('ce-terceros-list');
+    if(!tercerosIdsE.length){ toast('Tildá al menos un cheque de la cartera','error'); return; }
+    var sumTE=sumTercerosUI('ce-terceros-list','ce-terceros-sum');
+    if(Math.abs(sumTE-total)>=0.5 && !confirm('La suma de los cheques de terceros ('+fmt$(sumTE)+') no coincide con el total ('+fmt$(total)+'). ¿Continuar igual?')) return;
+  } else { tercerosIdsE=[]; }  // dejó de pagarse con cheque de terceros: hay que revertir los que estaban
   if(!confirm('¿Confirmar la compra? Se suma el stock, se actualiza el costo de los productos y se registra la deuda con el proveedor.')) return;
   var idc=COMPRA_ID;
   // Guardar la cabecera editable (comprobante, total, forma de pago) antes de confirmar.
@@ -472,6 +511,11 @@ async function confirmarCompraUI(){
   // si ya no es cheque, chequesNuevos=[] y solo limpia). Respeta los ya cobrados.
   var rq=await window.sp('reemplazarChequesCompra',{ compraId:idc, cheques:chequesNuevos, concepto:'Compra'+(comp?(' '+comp):'') });
   if(rq && rq.warn) toast(rq.warn,'error');
+  // Cheques de terceros: aplicar la selección del editor (revierte lo anterior del ref).
+  if(tercerosIdsE!=null){
+    var rt=await window.sp('usarChequesTerceros',{ ref:'compra:'+idc, ids:tercerosIdsE });
+    if(rt && (rt.warn||rt.error)) toast(rt.warn||rt.error,'error');
+  }
   try{ window.sbClient.functions.invoke('notificar-compra',{ body:{ compra_id:idc } }); }catch(e){}  // aviso por email (no bloquea)
   toast('Compra confirmada — stock, costo y deuda actualizados');
   salirAEtapa1(); var rp=await window.sf('getProductos'); PRODS=(rp.ok?rp.productos:{})||{};
@@ -486,7 +530,8 @@ function salirAEtapa1(){
   COMPRA_ID=null; COMPRA_TOTAL_FC=0;
   document.getElementById('c-prod').hidden=true; document.getElementById('c-cab').hidden=false;
   document.getElementById('c-comp').value=''; document.getElementById('c-total-fc').value='';
-  var ccl=document.getElementById('c-cheques-list'); if(ccl) ccl.innerHTML=''; onFormaCompra();
+  var ccl=document.getElementById('c-cheques-list'); if(ccl) ccl.innerHTML='';
+  var ctl=document.getElementById('c-terceros-list'); if(ctl) ctl.innerHTML=''; onFormaCompra();
   cargarBorradores(); cargarConfirmadas();
 }
 async function cargarBorradores(){
@@ -612,14 +657,47 @@ async function exportarGastos(){
 function toggleCaja(fpId, wrapId){ var f=document.getElementById(fpId), w=document.getElementById(wrapId); if(f&&w) w.hidden=!/efectivo/i.test(f.value); }
 // Forma de pago del gasto: muestra/oculta el sub-selector de caja y, si es Cuenta corriente,
 // marca el proveedor como obligatorio (si no, queda opcional).
-function onFormaGasto(){ toggleCaja('g-fp','g-caja-wrap'); toggleChequesUI('g-fp','g-cheques-wrap','g-cheques-list','g-cheques-sum'); var cc=/cuenta\s*corriente/i.test((document.getElementById('g-fp')||{}).value||''); var l=document.getElementById('g-prov-lbl'); if(l) l.textContent=cc?'Proveedor (obligatorio)':'Proveedor (opc)'; }
+function onFormaGasto(){ toggleCaja('g-fp','g-caja-wrap'); toggleChequesUI('g-fp','g-cheques-wrap','g-cheques-list','g-cheques-sum', gastoEditId?('gasto:'+gastoEditId):null); var cc=/cuenta\s*corriente/i.test((document.getElementById('g-fp')||{}).value||''); var l=document.getElementById('g-prov-lbl'); if(l) l.textContent=cc?'Proveedor (obligatorio)':'Proveedor (opc)'; }
 
 // ---- CHEQUES (compras y gastos pagados con cheque) — mismos datos que en una orden de pago ----
-function esFormaCheque(fpId){ return /cheque/i.test((document.getElementById(fpId)||{}).value||''); }
+function esChequeTerceros(fpId){ return /tercero/i.test((document.getElementById(fpId)||{}).value||''); }
+function esFormaCheque(fpId){ return /cheque/i.test((document.getElementById(fpId)||{}).value||'') && !esChequeTerceros(fpId); }  // cheque PROPIO
 // Muestra/oculta el bloque de cheques según la forma de pago; agrega la 1ra fila si está vacío.
-function toggleChequesUI(fpId, wrapId, listId, sumId){
-  var chq=esFormaCheque(fpId); var w=document.getElementById(wrapId); if(w) w.hidden=!chq;
+// Para "Cheque terceros" muestra en cambio el selector de la cartera. ref: 'compra:<id>'/'gasto:<id>'
+// para precargar (al editar) los cheques ya usados por ese movimiento.
+function toggleChequesUI(fpId, wrapId, listId, sumId, ref){
+  var chq=esFormaCheque(fpId), ter=esChequeTerceros(fpId);
+  var w=document.getElementById(wrapId); if(w) w.hidden=!chq;
   if(chq){ var list=document.getElementById(listId); if(list && !list.children.length) addChequeRow(listId); sumChequesHint(listId, sumId); }
+  var terWrap=wrapId.replace('cheques','terceros'), terList=listId.replace('cheques','terceros'), terSum=sumId.replace('cheques','terceros');
+  var wt=document.getElementById(terWrap); if(wt) wt.hidden=!ter;
+  if(ter) cargarCarteraTercerosUI(terList, terSum, ref);
+}
+// ---- Cheques de terceros: elegir de la cartera ----
+var CARTERA_TER_MAP={};
+async function cargarCarteraTercerosUI(listId, sumId, ref){
+  var cont=document.getElementById(listId); if(cont) cont.innerHTML='<p class="muted" style="margin:0;">Cargando cartera…</p>';
+  var r=await window.sf('getChequesCartera'+(ref?('&incluirRef='+encodeURIComponent(ref)):''));
+  var arr=(r.ok?r.cheques:[])||[]; CARTERA_TER_MAP[listId]=arr;
+  if(r.sinTabla){ if(cont) cont.innerHTML='<p class="muted" style="margin:0;">Falta correr <b>cheques_terceros.sql</b> en Supabase para usar cheques de terceros.</p>'; return; }
+  if(!arr.length){ if(cont) cont.innerHTML='<p class="muted" style="margin:0;">No hay cheques de terceros en cartera.</p>'; sumTercerosUI(listId, sumId); return; }
+  cont.innerHTML=arr.map(function(c){
+    var det=[c.banco, (c.numero?('N° '+c.numero):''), (c.cliente?('de '+c.cliente):''), (c.librador?('libr. '+c.librador):''), (c.fecha?('cobro '+c.fecha):'')].filter(Boolean).join(' · ');
+    return '<label style="display:flex;align-items:center;gap:8px;padding:6px 4px;border-bottom:1px solid var(--line-2);cursor:pointer;">'+
+      '<input type="checkbox" class="ter-chk" value="'+c.id+'" data-monto="'+c.monto+'"'+(c.usado?' checked':'')+' onchange="sumTercerosUI(\''+listId+'\',\''+sumId+'\')">'+
+      '<span style="flex:1;font-size:var(--fs-sm);">'+esc(det||'Cheque')+'</span>'+
+      '<b style="font-size:var(--fs-sm);">'+fmt$(c.monto)+'</b></label>';
+  }).join('');
+  sumTercerosUI(listId, sumId);
+}
+function sumTercerosUI(listId, sumId){
+  var s=0, n=0; document.querySelectorAll('#'+listId+' .ter-chk:checked').forEach(function(i){ s+=Number(i.getAttribute('data-monto'))||0; n++; });
+  var el=document.getElementById(sumId); if(el) el.innerHTML=n?(n+' seleccionado(s) · <b>'+fmt$(s)+'</b>'):'';
+  return s;
+}
+function readTercerosIdsUI(listId){
+  var ids=[]; document.querySelectorAll('#'+listId+' .ter-chk:checked').forEach(function(i){ ids.push(Number(i.value)); });
+  return ids;
 }
 function addChequeRow(listId){
   var list=document.getElementById(listId); if(!list) return;
@@ -717,7 +795,7 @@ async function guardarGastoUI(){
   }
 
   // Pago con cheque: se piden los mismos datos que en una orden de pago y luego alimentan "Cheques emitidos".
-  var cheques=null;
+  var cheques=null, tercerosIdsG=null;
   if(esFormaCheque('g-fp')){
     var rc=readCheques('g-cheques-list');
     if(rc.error){ toast(rc.error,'error'); return; }
@@ -725,6 +803,11 @@ async function guardarGastoUI(){
     var sumChq=rc.cheques.reduce(function(a,c){ return a+(c.monto||0); },0);
     if(Math.abs(sumChq-montoTotal)>=0.5 && !confirm('La suma de los cheques ('+fmt$(sumChq)+') no coincide con el monto del gasto ('+fmt$(montoTotal)+'). ¿Continuar igual?')) return;
     cheques=rc.cheques;
+  } else if(esChequeTerceros('g-fp')){
+    tercerosIdsG=readTercerosIdsUI('g-terceros-list');
+    if(!tercerosIdsG.length){ toast('Tildá al menos un cheque de la cartera','error'); return; }
+    var sumTG=sumTercerosUI('g-terceros-list','g-terceros-sum');
+    if(Math.abs(sumTG-montoTotal)>=0.5 && !confirm('La suma de los cheques de terceros ('+fmt$(sumTG)+') no coincide con el monto del gasto ('+fmt$(montoTotal)+'). ¿Continuar igual?')) return;
   }
   var splits=[];
   if(document.getElementById('g-multi').checked){
@@ -747,6 +830,10 @@ async function guardarGastoUI(){
     var rq=await window.sp('guardarCheques',{ gastoId:primerGastoId, proveedorId:(base.proveedorId?Number(base.proveedorId):null), sucursal:sucActual, cheques:cheques, concepto:'Gasto'+(desc?(': '+desc):'') });
     if(rq && rq.warn) toast(rq.warn,'error');
   }
+  if(tercerosIdsG && primerGastoId){
+    var rtg=await window.sp('usarChequesTerceros',{ ref:'gasto:'+primerGastoId, ids:tercerosIdsG });
+    if(rtg && (rtg.warn||rtg.error)) toast(rtg.warn||rtg.error,'error');
+  }
   if(/guard/i.test(forma)){ await window.sp('movReserva',{ sucursal:sucActual, tipo:'egreso', monto:sum, concepto:'Gasto'+(desc?(': '+desc):'') }); }
   // Gasto a cuenta corriente del proveedor -> genera deuda con ese proveedor
   if(/cuenta\s*corriente/i.test(forma) && base.proveedorId){ await window.sp('registrarPagoProveedor',{ proveedorId:Number(base.proveedorId), sucursal:sucActual, tipo:'cargo', monto:sum, formaPago:forma, descripcion:'Gasto a cuenta'+(desc?(': '+desc):'') }); }
@@ -759,6 +846,7 @@ function limpiarFormGasto(){
   var cat=document.getElementById('g-cat'); if(cat) cat.value=''; onCatGasto();
   var prov=document.getElementById('g-prov'); if(prov) prov.value='';
   var gcl=document.getElementById('g-cheques-list'); if(gcl) gcl.innerHTML='';
+  var gtl=document.getElementById('g-terceros-list'); if(gtl) gtl.innerHTML='';
   var fp=document.getElementById('g-fp'); if(fp) fp.selectedIndex=0; onFormaGasto();
   var mu=document.getElementById('g-multi'); if(mu) mu.checked=false;
   var one=document.getElementById('g-local-uno'); if(one) one.value=sucActual;

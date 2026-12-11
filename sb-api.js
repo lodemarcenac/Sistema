@@ -631,12 +631,21 @@
       return {ok:true, cheques:(r.data||[]).map(function(c){ return { id:c.id, tipo:(c.tipo||'emitido'), proveedor:(c.prov?c.prov.nombre:''), proveedorId:c.proveedor_id, cliente:(c.cli?c.cli.nombre:''), clienteId:c.cliente_id, librador:c.librador||'', local:idToName[c.sucursal_id]||'', banco:c.banco||'', numero:c.numero||'', fecha:c.fecha_pago, monto:Number(c.monto)||0, estado:c.estado||'emitido', concepto:c.concepto||'' }; })};
     },
     // Cheques de terceros EN CARTERA (disponibles para usar en un pago a proveedor).
+    // Con incluirRef, suma también los que YA están usados por ese movimiento
+    // (compra/gasto/deuda) marcados usado=true, para precargarlos al EDITAR.
     getChequesCartera: async function(params){
       params=params||{};
-      var r=await sb.from('cheques').select('id,sucursal_id,banco,numero,fecha_pago,monto,librador,cliente_id,cli:clientes(nombre)').eq('tipo','terceros').eq('estado','en_cartera').order('fecha_pago',{ascending:true}).limit(2000);
-      if(r.error){ if(/tipo|does not exist|schema cache|could not find|relation/i.test(r.error.message||'')) return {ok:true, cheques:[], sinTabla:true}; throw r.error; }
+      var sel='id,sucursal_id,banco,numero,fecha_pago,monto,librador,cliente_id,estado,usado_ref,cli:clientes(nombre)';
+      var r=await sb.from('cheques').select(sel).eq('tipo','terceros').eq('estado','en_cartera').order('fecha_pago',{ascending:true}).limit(2000);
+      if(r.error){ if(/tipo|usado_ref|does not exist|schema cache|could not find|relation/i.test(r.error.message||'')) return {ok:true, cheques:[], sinTabla:true}; throw r.error; }
+      var rows=(r.data||[]).slice();
+      if(params.incluirRef){
+        var ru=await sb.from('cheques').select(sel).eq('tipo','terceros').eq('estado','usado').eq('usado_ref',params.incluirRef).limit(2000);
+        if(!ru.error) rows=rows.concat(ru.data||[]);
+      }
       var sn=await sb.from('sucursales').select('id,nombre'); var idToName={}; (sn.data||[]).forEach(function(s){ idToName[s.id]=s.nombre; });
-      return {ok:true, cheques:(r.data||[]).map(function(c){ return { id:c.id, cliente:(c.cli?c.cli.nombre:''), librador:c.librador||'', local:idToName[c.sucursal_id]||'', banco:c.banco||'', numero:c.numero||'', fecha:c.fecha_pago, monto:Number(c.monto)||0 }; })};
+      rows.sort(function(a,b){ return String(a.fecha_pago||'').localeCompare(String(b.fecha_pago||'')); });
+      return {ok:true, cheques:rows.map(function(c){ return { id:c.id, cliente:(c.cli?c.cli.nombre:''), librador:c.librador||'', local:idToName[c.sucursal_id]||'', banco:c.banco||'', numero:c.numero||'', fecha:c.fecha_pago, monto:Number(c.monto)||0, usado:(c.estado==='usado') }; })};
     },
     // ENCARGOS (señas): pendientes por sucursal (o el estado que se pida).
     getEncargos: async function(params){
@@ -965,6 +974,24 @@
       if(r.error){ if(/duplicate|unique/i.test(r.error.message||'')) return {ok:false, error:'Ya existe un producto con el código '+nuevo}; throw r.error; }
       return {ok:true};
     },
+    // Cambia la categoría de un producto. Si la categoría no existe, la crea.
+    // No toca precios, costo ni stock. RETROACTIVO: reescribe la foto de categoría
+    // guardada en las ventas viejas de ese producto (por producto_id), así los
+    // reportes por categoría (ranking/pivot/detalle) reflejan la corrección también
+    // en el histórico. Corrige una categoría mal asignada de punta a punta.
+    setCategoriaProducto: async function(p){
+      var nombre=String(p.categoria||'').trim(); if(!nombre) throw new Error('Elegí una categoría');
+      var cod=String(p.codigo||''); var pid=await prodIdPorCod(cod);
+      var cid=await catIdOrCreate(nombre);
+      var r=await sb.from('productos').update({ categoria_id:cid }).eq('codigo_interno',cod);
+      if(r.error) throw r.error;
+      var backfill=0;
+      if(pid){
+        var ru=await sb.from('ventas_detalle').update({ categoria:nombre }).eq('producto_id',pid).select('id');
+        if(!ru.error) backfill=(ru.data||[]).length;
+      }
+      return {ok:true, categoria:nombre, backfill:backfill};
+    },
     // --- LISTAS DE PRECIO ---
     guardarLista: async function(p){
       var nombre=String(p.nombre||'').trim(); if(!nombre) throw new Error('Falta el nombre');
@@ -1162,7 +1189,7 @@
       if(p.id){ var r=await sb.from('gastos').update(pay).eq('id',p.id); if(r.error) throw r.error; return {ok:true,id:p.id}; }
       var ins=await sb.from('gastos').insert(pay).select('id').single(); if(ins.error) throw ins.error; return {ok:true,id:ins.data.id};
     },
-    eliminarGasto: async function(p){ if(!p.id) throw new Error('Falta id'); var r=await sb.from('gastos').delete().eq('id',p.id); if(r.error) throw r.error; return {ok:true}; },
+    eliminarGasto: async function(p){ if(!p.id) throw new Error('Falta id'); try{ await sb.from('cheques').update({ estado:'en_cartera', usado_ref:null }).eq('usado_ref','gasto:'+p.id).eq('tipo','terceros'); }catch(e){} var r=await sb.from('gastos').delete().eq('id',p.id); if(r.error) throw r.error; return {ok:true}; },
     // --- ELABORACIÓN ---
     registrarElaboracion: async function(p){
       var e=p.elaboracion||p;
@@ -1195,6 +1222,20 @@
     },
     anularRemito: async function(p){
       var r=await sb.rpc('anular_remito',{ p:{ remito_id:p.id, motivo:p.motivo||null } }); if(r.error) throw r.error; return r.data||{ok:true};
+    },
+    // Revierte la recepción de un remito recibido (total/parcial): deshace stock
+    // y deuda y lo reabre a 'pendiente'. Requiere remito_revertir_recepcion.sql.
+    revertirRecepcionRemito: async function(p){
+      var r=await sb.rpc('revertir_recepcion_remito',{ p:{ remito_id:p.id } });
+      if(r.error){ if(/could not find|does not exist|schema cache/i.test(r.error.message||'')) return {ok:false, sinRpc:true, error:'Falta correr remito_revertir_recepcion.sql en Supabase.'}; throw r.error; }
+      return r.data||{ok:true};
+    },
+    // Edita las cantidades emitidas de un remito 'pendiente' (ajusta stock del origen).
+    // p = { id, items:[{detalle_id, cantidad}] }. Requiere remito_revertir_recepcion.sql.
+    editarRemitoPendiente: async function(p){
+      var r=await sb.rpc('editar_remito_pendiente',{ p:{ remito_id:p.id, items:p.items||[] } });
+      if(r.error){ if(/could not find|does not exist|schema cache/i.test(r.error.message||'')) return {ok:false, sinRpc:true, error:'Falta correr remito_revertir_recepcion.sql en Supabase.'}; throw r.error; }
+      return r.data||{ok:true};
     },
     // --- CUENTAS ---
     registrarPagoCC: async function(p){
@@ -1420,12 +1461,34 @@
         }
       }
       // Cheques de TERCEROS usados para este pago: salen de la cartera (estado
-      // 'usado') y se atan al pago vía usado_deuda_id (sin cascada: al anular el
+      // 'usado') y se atan al pago vía usado_ref (sin cascada: al anular el
       // pago el cheque vuelve a la cartera, no se borra).
       if((p.tipo||'pago')==='pago' && Array.isArray(p.chequesTercerosIds) && p.chequesTercerosIds.length){
-        var ut=await sb.from('cheques').update({ estado:'usado', usado_deuda_id:deudaId }).in('id', p.chequesTercerosIds).eq('tipo','terceros').eq('estado','en_cartera');
+        var ut=await sb.from('cheques').update({ estado:'usado', usado_ref:('deuda:'+deudaId) }).in('id', p.chequesTercerosIds).eq('tipo','terceros').eq('estado','en_cartera');
         if(ut.error) return {ok:true, warn:'El pago se registró, pero no se pudo marcar el/los cheque(s) de terceros como usados: '+ut.error.message};
       }
+      return {ok:true};
+    },
+    // Marca cheques de terceros como USADOS en un movimiento, atados por usado_ref
+    // ('compra:<id>' | 'gasto:<id>' | 'deuda:<id>'). Es idempotente y sirve también
+    // para EDITAR: primero devuelve a cartera los que estaban atados a ese ref y
+    // después marca como usados los ids elegidos. Con ids:[] solo revierte (p.ej.
+    // la compra dejó de pagarse con cheque de terceros).
+    usarChequesTerceros: async function(p){
+      if(!p || !p.ref) return {ok:false, error:'Falta la referencia del movimiento'};
+      var rev=await sb.from('cheques').update({ estado:'en_cartera', usado_ref:null }).eq('usado_ref',p.ref).eq('tipo','terceros');
+      if(rev.error){ if(/usado_ref|tipo|column|does not exist|schema cache/i.test(rev.error.message||'')) return {ok:true, warn:'Corré cheques_terceros.sql en Supabase para usar cheques de terceros.'}; return {ok:false, error:rev.error.message}; }
+      var ids=(p.ids||[]).filter(function(x){ return x!=null; });
+      if(ids.length){
+        var u=await sb.from('cheques').update({ estado:'usado', usado_ref:p.ref }).in('id', ids).eq('tipo','terceros').eq('estado','en_cartera');
+        if(u.error) return {ok:false, error:u.error.message};
+      }
+      return {ok:true};
+    },
+    // Devuelve a cartera los cheques de terceros atados a un ref (al anular/borrar).
+    revertirChequesTerceros: async function(p){
+      if(!p || !p.ref) return {ok:true};
+      try{ await sb.from('cheques').update({ estado:'en_cartera', usado_ref:null }).eq('usado_ref',p.ref).eq('tipo','terceros'); }catch(e){}
       return {ok:true};
     },
     // Borra un movimiento de cuenta de proveedor (cargo manual o pago). Mismo acceso que cargarlo.
@@ -1441,7 +1504,7 @@
       }
       var d=await sb.from('deuda_proveedores').delete().eq('id',p.id); if(d.error) throw d.error;
       // Cheques de terceros usados en este pago: vuelven a la cartera.
-      try{ await sb.from('cheques').update({ estado:'en_cartera', usado_deuda_id:null }).eq('usado_deuda_id',p.id).eq('tipo','terceros'); }catch(e){}
+      try{ await sb.from('cheques').update({ estado:'en_cartera', usado_ref:null }).eq('usado_ref','deuda:'+p.id).eq('tipo','terceros'); }catch(e){}
       // Revertir el cruce cross-group de este pago, si lo hubo (atado por ref=deuda:<id>).
       try{ await sb.from('cuentas_internas').delete().in('tipo',['pago_proveedor_cruzado','pago_proveedor_directo']).eq('ref','deuda:'+p.id); }catch(e){}
       if((mov.tipo||'')==='pago' && mov.fondo==='reserva' && mov.sucursal_id && (Number(mov.monto)||0)>0){
@@ -1462,6 +1525,7 @@
         return {ok:false, error:'Este movimiento viene de una compra o gasto. Editalo o anulalo desde Compras o Gastos.'};
       }
       try{ var chk=await sb.from('cheques').select('id',{count:'exact',head:true}).eq('deuda_id',p.id); if((chk.count||0)>0) return {ok:false, error:'Este pago tiene cheques asociados. Borralo y cargalo de nuevo para cambiarlo.'}; }catch(e){}
+      try{ var chkt=await sb.from('cheques').select('id',{count:'exact',head:true}).eq('usado_ref','deuda:'+p.id).eq('tipo','terceros'); if((chkt.count||0)>0) return {ok:false, error:'Este pago se hizo con cheque(s) de terceros. Borralo y cargalo de nuevo para cambiarlo.'}; }catch(e){}
       var oldMonto=Number(mov.monto)||0, oldFondo=mov.fondo;
       var newMonto=(p.monto!=null && p.monto!=='') ? (Number(p.monto)||0) : oldMonto;
       var newForma=(p.formaPago!=null) ? p.formaPago : mov.forma_pago;
@@ -1497,7 +1561,7 @@
         if(!g.error && g.data){
           var mov=g.data;
           var d=await sb.from('deuda_proveedores').delete().eq('id',mov.id); if(d.error) throw d.error;  // cascada: borra los cheques EMITIDOS del pago
-          try{ await sb.from('cheques').update({ estado:'en_cartera', usado_deuda_id:null }).eq('usado_deuda_id',mov.id).eq('tipo','terceros'); }catch(e){}  // cheques de terceros: vuelven a la cartera
+          try{ await sb.from('cheques').update({ estado:'en_cartera', usado_ref:null }).eq('usado_ref','deuda:'+mov.id).eq('tipo','terceros'); }catch(e){}  // cheques de terceros: vuelven a la cartera
           try{ await sb.from('cuentas_internas').delete().in('tipo',['pago_proveedor_cruzado','pago_proveedor_directo']).eq('ref','deuda:'+mov.id); }catch(e){}  // revertir cruce entre grupos si lo hubo
           if((mov.tipo||'')==='pago' && mov.fondo==='reserva' && mov.sucursal_id && (Number(mov.monto)||0)>0){
             await sb.from('efectivo_reserva_mov').insert({ sucursal_id:mov.sucursal_id, tipo:'ingreso', monto:Number(mov.monto)||0, concepto:'Reversa pago a proveedor (cheque anulado)' });
@@ -1734,10 +1798,11 @@
       var r=await sb.rpc('compra_confirmar',{p:{ compra_id:p.id }}); if(r.error) throw r.error; return r.data||{ok:true};
     },
     descartarCompra: async function(p){
+      try{ await sb.from('cheques').update({ estado:'en_cartera', usado_ref:null }).eq('usado_ref','compra:'+p.id).eq('tipo','terceros'); }catch(e){}  // cheques de terceros del borrador: vuelven a la cartera
       var r=await sb.rpc('compra_descartar',{p:{ compra_id:p.id }}); if(r.error) throw r.error; return r.data||{ok:true};
     },
     reabrirCompra: async function(p){ var r=await sb.rpc('compra_reabrir',{p:{ compra_id:p.id }}); if(r.error) throw r.error; return r.data||{ok:true}; },
-    anularCompra: async function(p){ var r=await sb.rpc('compra_anular',{p:{ compra_id:p.id }}); if(r.error) throw r.error; return r.data||{ok:true}; },
+    anularCompra: async function(p){ try{ await sb.from('cheques').update({ estado:'en_cartera', usado_ref:null }).eq('usado_ref','compra:'+p.id).eq('tipo','terceros'); }catch(e){} var r=await sb.rpc('compra_anular',{p:{ compra_id:p.id }}); if(r.error) throw r.error; return r.data||{ok:true}; },
 
     // --- HISTÓRICO DE VENTAS DIARIO ---
     // Upsert por (sucursal_id, fecha): cargar de nuevo un día lo PISA, nunca lo duplica.

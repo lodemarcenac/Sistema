@@ -120,6 +120,18 @@
   </div>
 </div>
 
+<div class="ov" id="ov-edit" hidden style="position:fixed;inset:0;background:rgba(15,25,45,.45);display:flex;align-items:center;justify-content:center;z-index:250;padding:16px;">
+  <div style="background:#fff;border-radius:14px;padding:22px;max-width:560px;width:100%;box-shadow:var(--shadow-pop);">
+    <h3 id="edit-tit" style="font-size:var(--fs-xl);margin-bottom:6px;">Editar remito</h3>
+    <p class="resumen" style="margin-bottom:10px;">Corregí las cantidades emitidas. El stock del origen se ajusta por la diferencia. Poné <b>0</b> para sacar una línea. Solo para remitos <b>en tránsito</b>.</p>
+    <div class="tblwrap"><table class="data"><thead><tr><th>Producto</th><th class="num">Cantidad</th><th class="num">Precio c/plus</th><th class="num">Total</th></tr></thead><tbody id="edit-tbody"></tbody></table></div>
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-top:14px;gap:8px;">
+      <button class="btn-sec" onclick="document.getElementById('ov-edit').hidden=true">Cancelar</button>
+      <button class="btn" onclick="guardarEdicionRemito()">Guardar cambios</button>
+    </div>
+  </div>
+</div>
+
 <div class="ov" id="ov-rec" hidden style="position:fixed;inset:0;background:rgba(15,25,45,.45);display:flex;align-items:center;justify-content:center;z-index:250;padding:16px;">
   <div style="background:#fff;border-radius:14px;padding:22px;max-width:580px;width:100%;box-shadow:var(--shadow-pop);">
     <h3 id="rec-tit" style="font-size:var(--fs-xl);margin-bottom:6px;">Procesar remito</h3>
@@ -157,10 +169,10 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script>window.APP_BUILD='2026-12-10.1';</script>
-<script src="sb-api.js?v=2026-12-10.1"></script>
-<script src="auth-guard.js?v=2026-12-10.1"></script>
-<script src="nav.js?v=2026-12-10.1"></script>
+<script>window.APP_BUILD='2026-12-10.2';</script>
+<script src="sb-api.js?v=2026-12-10.2"></script>
+<script src="auth-guard.js?v=2026-12-10.2"></script>
+<script src="nav.js?v=2026-12-10.2"></script>
 <script>
 var sb=window.sbClient;
 var PRODS={}, SUCS=[], SUCID={}, sucActual='', REMITOS=[], BALANZAS={}, carritoRem=[], PLUS={}, HIST_VISTA=[];
@@ -415,6 +427,7 @@ function renderPend(){
       '<td style="white-space:nowrap;"><button class="mini-btn" onclick="verDet('+r.id+',\''+r.numero+'\')">Ver</button>'+
       (puedeRecibir?'<button class="btn" style="padding:4px 10px;font-size:.75rem;" onclick="recibirUI('+r.id+')">Procesar</button>':'')+
       (esOrigen?'<button class="mini-btn" onclick="redirigirUI('+r.id+')">Redirigir</button>':'')+
+      (esOrigen?'<button class="mini-btn" onclick="editarRemitoUI('+r.id+',\''+r.numero+'\')">✎ Editar</button>':'')+
       (esOrigen?'<button class="mini-btn" style="color:var(--bad);border-color:#f0c9c9;" onclick="anularUI('+r.id+',\''+r.numero+'\')">Anular</button>':'')+
       (!puedeRecibir&&!esOrigen?'<span class="muted" style="font-size:.72rem;"> (recibe '+(SUCID[r.destinoId]||'')+')</span>':'')+'</td></tr>';
   }).join('') || '<tr><td colspan="6" class="muted">No hay remitos pendientes.</td></tr>';
@@ -444,8 +457,14 @@ function renderHist(){
     var fe=r.emision?new Date(r.emision).toLocaleDateString('es-AR',{timeZone:'America/Argentina/Buenos_Aires'}):'';
     var fr=r.recepcion?new Date(r.recepcion).toLocaleDateString('es-AR',{timeZone:'America/Argentina/Buenos_Aires'}):'—';
     var est=r.estado==='recibido'?'<span class="pill-est rec">recibido</span>':r.estado==='rechazado'?'<span class="pill-est rech">rechazado</span>':r.estado==='anulado'?'<span class="pill-est anul">anulado</span>':r.estado==='recibido parcial'?'<span class="pill-est pend">parcial</span>':'<span class="pill-est pend">pendiente</span>';
+    var admRem=(remVerTodos || SUCID[r.origenId]===sucActual);   // origen o vista admin (todos los locales)
+    var accRem='<button class="mini-btn" onclick="verDet('+r.id+',\''+r.numero+'\')">Ver</button>';
+    if(admRem && (r.estado==='recibido' || r.estado==='recibido parcial'))
+      accRem+='<button class="mini-btn" style="color:var(--warn,#b26a00);border-color:#f0d9b0;" title="Deshace la recepción: saca el stock del destino, borra la deuda entre locales y reabre el remito en tránsito para corregirlo." onclick="revertirRecepUI('+r.id+',\''+r.numero+'\')">↩ Revertir recepción</button>';
+    if(admRem && r.estado==='pendiente')
+      accRem+='<button class="mini-btn" onclick="editarRemitoUI('+r.id+',\''+r.numero+'\')">✎ Editar</button>';
     return '<tr><td>'+r.numero+'</td><td>'+(SUCID[r.origenId]||'')+'</td><td>'+(SUCID[r.destinoId]||'')+'</td><td>'+est+'</td><td>'+fe+'</td><td>'+fr+'</td><td class="num">'+fmt$(r.total)+'</td>'+
-      '<td><button class="mini-btn" onclick="verDet('+r.id+',\''+r.numero+'\')">Ver</button></td></tr>';
+      '<td style="white-space:nowrap;">'+accRem+'</td></tr>';
   }).join('') || '<tr><td colspan="8" class="muted">Sin remitos.</td></tr>';
 }
 // Exporta a Excel exactamente el listado del Historial tal como quedó filtrado
@@ -530,6 +549,51 @@ async function anularUI(id, num){
   var r=await window.sp('anularRemito',{ id:id, motivo:motivo.trim() });
   if(!r.ok){ toast('Error: '+r.error,'error'); return; }
   toast('Remito anulado — la mercadería volvió al origen'); cargarRemitos();
+}
+// Revierte la recepción de un remito ya recibido (total/parcial): deshace stock
+// del destino, borra la deuda entre locales y lo reabre en tránsito para corregirlo.
+async function revertirRecepUI(id, num){
+  if(!confirm('¿Revertir la recepción del remito '+num+'?\n\n• Sale del stock del DESTINO lo que había entrado.\n• Se borra la deuda entre locales de este remito.\n• El remito vuelve a "en tránsito" para editarlo o procesarlo de nuevo.\n\nSirve para corregir una recepción mal cargada (p. ej. cantidades deformadas).')) return;
+  var r=await window.sp('revertirRecepcionRemito',{ id:id });
+  if(r && r.sinRpc){ toast(r.error,'error'); return; }
+  if(!r.ok){ toast('Error: '+(r.error||'?'),'error'); return; }
+  toast('Recepción revertida — el remito '+num+' volvió a tránsito'); cargarRemitos();
+}
+// Editar cantidades emitidas de un remito EN TRÁNSITO (ajusta el stock del origen).
+var editRemitoId=null, editDetalle=[];
+async function editarRemitoUI(id, num){
+  editRemitoId=id;
+  var r=await window.sf('getRemitoDetalle&id='+id); if(!r.ok){ toast('Error: '+r.error,'error'); return; }
+  editDetalle=(r.detalle||[]).filter(function(d){ return d.codigo!=null && !d.disposicion; });   // solo líneas en tránsito
+  document.getElementById('edit-tit').textContent='Editar remito '+num;
+  document.getElementById('edit-tbody').innerHTML=editDetalle.map(function(d,i){
+    var esU=(unidadRem(d)==='u');
+    return '<tr><td>'+d.nombre+'</td>'+
+      '<td class="num"><span style="display:inline-flex;align-items:center;gap:5px;justify-content:flex-end;">'+
+        '<input type="number" step="'+(esU?'1':'0.001')+'" min="0" value="'+d.cantidad+'" data-id="'+d.id+'" data-pru="'+d.precio+'" oninput="editRecalcRem('+i+')" style="width:84px;padding:4px 6px;text-align:right;border:1px solid var(--border-inp);border-radius:5px;font-family:inherit;">'+
+        '<span class="muted" style="font-size:.78rem;min-width:18px;text-align:left;">'+(esU?'u':'kg')+'</span></span></td>'+
+      '<td class="num">'+fmt$(d.precio)+'</td>'+
+      '<td class="num" id="edit-tot-'+i+'">'+fmt$((Number(d.cantidad)||0)*(Number(d.precio)||0))+'</td></tr>';
+  }).join('') || '<tr><td colspan="4" class="muted">Sin líneas.</td></tr>';
+  document.getElementById('ov-edit').hidden=false;
+}
+function editRecalcRem(i){
+  var inp=document.querySelectorAll('#edit-tbody input[type=number]')[i]; if(!inp) return;
+  var cell=document.getElementById('edit-tot-'+i);
+  if(cell) cell.textContent=fmt$((Number(inp.value)||0)*(Number(inp.getAttribute('data-pru'))||0));
+}
+async function guardarEdicionRemito(){
+  var items=[];
+  document.querySelectorAll('#edit-tbody input[type=number]').forEach(function(inp){
+    items.push({ detalle_id:Number(inp.getAttribute('data-id')), cantidad:(inp.value===''?0:Number(inp.value)) });
+  });
+  if(!items.length){ toast('Nada para guardar','error'); return; }
+  if(items.some(function(it){ return it.cantidad===0; }) && !confirm('Alguna línea quedó en 0: se va a quitar del remito (su stock vuelve al origen). ¿Continuar?')) return;
+  var r=await window.sp('editarRemitoPendiente',{ id:editRemitoId, items:items });
+  if(r && r.sinRpc){ toast(r.error,'error'); return; }
+  if(!r.ok){ toast('Error: '+(r.error||'?'),'error'); return; }
+  document.getElementById('ov-edit').hidden=true;
+  toast('Remito actualizado — total '+fmt$(r.total)); cargarRemitos();
 }
 var redirRemitoId=null;
 function redirigirUI(id){
