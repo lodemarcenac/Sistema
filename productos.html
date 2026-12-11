@@ -189,7 +189,7 @@
 
 <div class="ov" id="ov-clave" hidden><div class="box">
   <h3>🔑 Clave de supervisor</h3>
-  <p style="font-size:.9rem;line-height:1.5;margin-bottom:12px;">Para editar a mano las listas derivadas (Mayorista/Colaborador) necesitás la clave de supervisor.</p>
+  <p id="clave-msg" style="font-size:.9rem;line-height:1.5;margin-bottom:12px;">Para editar a mano las listas derivadas (Mayorista/Colaborador) necesitás la clave de supervisor.</p>
   <form id="clave-form" autocomplete="off">
     <input type="password" id="clave-inp" placeholder="Clave" autocomplete="off" style="width:100%;padding:9px 11px;border:1px solid var(--border-inp);border-radius:var(--radius-sm);font-family:inherit;font-size:var(--fs-md);">
     <div class="err" id="clave-err" style="color:var(--danger,#c0392b);font-size:.85rem;min-height:1.1em;margin-top:6px;"></div>
@@ -204,10 +204,10 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script>window.APP_BUILD='2026-12-11';</script>
-<script src="sb-api.js?v=2026-12-11"></script>
-<script src="auth-guard.js?v=2026-12-11"></script>
-<script src="nav.js?v=2026-12-11"></script>
+<script>window.APP_BUILD='2026-12-11.4';</script>
+<script src="sb-api.js?v=2026-12-11.4"></script>
+<script src="auth-guard.js?v=2026-12-11.4"></script>
+<script src="nav.js?v=2026-12-11.4"></script>
 <script>
 var sb = window.sbClient;
 var PRODS = {};   // codigo -> {..., precio:{lista:val}}
@@ -223,14 +223,20 @@ function esManual(cod,l){ var p=PRODS[cod]; return !!(p && p.manual && p.manual[
 // ---- Clave de supervisor para editar derivadas ----
 var DERIV_OK=false;         // la clave ya fue verificada en esta sesión
 var _clavePromise=null;     // resolver del modal de clave
-function pedirClaveSupervisor(){
+function pedirClaveSupervisor(msg){
   return new Promise(function(resolve){
     _clavePromise=resolve;
+    var m=document.getElementById('clave-msg'); if(m) m.textContent=msg||'Para editar a mano las listas derivadas (Mayorista/Colaborador) necesitás la clave de supervisor.';
     var err=document.getElementById('clave-err'); if(err) err.textContent='';
     var inp=document.getElementById('clave-inp'); if(inp) inp.value='';
     document.getElementById('ov-clave').hidden=false;
     if(inp) setTimeout(function(){ inp.focus(); }, 30);
   });
+}
+// Clave de ADMINISTRADOR para editar cualquier dato de un producto. Se pide SIEMPRE,
+// en cada cambio (no se recuerda por sesión). Es la misma clave de supervisor.
+async function requireAdmin(){
+  return await pedirClaveSupervisor('Para editar productos necesitás la clave de administrador.');
 }
 function cerrarClave(ok){ document.getElementById('ov-clave').hidden=true; var r=_clavePromise; _clavePromise=null; if(r) r(!!ok); }
 async function toggleUnlock(cb){
@@ -395,6 +401,7 @@ function escAttr(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/
 function puedeAccion(k){ return !(window.PERM && window.PERM.cargado) || window.PERM.puede(k); }
 async function editarNombre(cod,val){
   if(sinPermiso('productos.editar_nombre','No tenés permiso para editar nombres')) return;
+  if(!await requireAdmin()){ render(); return; }
   val=String(val||'').trim();
   if(!val){ toast('El nombre no puede quedar vacío','error'); render(); return; }
   var r=await window.sp('setNombreProducto',{codigo:cod,nombre:val});
@@ -407,6 +414,7 @@ async function editarNombre(cod,val){
 // por categoría (ranking/pivot/detalle) también reflejan la corrección en el histórico.
 async function editarCategoria(cod,val){
   if(sinPermiso('productos.editar_nombre','No tenés permiso para cambiar la categoría')){ render(); return; }
+  if(!await requireAdmin()){ render(); return; }
   val=String(val||'').trim();
   if(!val){ toast('Elegí una categoría','error'); render(); return; }
   var ant=(PRODS[cod]||{}).categoria||'';
@@ -439,6 +447,7 @@ async function editarCategoria(cod,val){
 // (ventas/stock/precios van por id interno), pero en pesables hay que reprogramar la balanza.
 async function editarCodigoUI(cod){
   if(sinPermiso('productos.editar_nombre','No tenés permiso para cambiar códigos')) return;
+  if(!await requireAdmin()){ render(); return; }
   var p=PRODS[cod]; if(!p) return;
   var esPes=(p.tipo!=='unidad');
   var nuevo=prompt('Cambiar código interno de "'+(p.nombre||cod)+'"\nActual: '+cod+
@@ -457,6 +466,7 @@ async function editarCodigoUI(cod){
 }
 async function editarCosto(cod,val){
   if(sinPermiso('productos.editar_costo','No tenés permiso para editar costos')) return;
+  if(!await requireAdmin()){ render(); return; }
   var r=await window.sp('setCostoProducto',{codigo:cod,costo:val});
   if(!r.ok){ toast('Error: '+r.error,'error'); return; }
   if(PRODS[cod]){
@@ -468,6 +478,7 @@ async function editarCosto(cod,val){
 }
 async function editarMargen(cod,val){
   if(sinPermiso('productos.editar_precio','No tenés permiso para editar precios')) return;
+  if(!await requireAdmin()){ render(); return; }
   var r=await window.sp('setMargenProducto',{codigo:cod,margen:val});
   if(!r.ok){ toast('Error: '+r.error,'error'); return; }
   if(PRODS[cod]) PRODS[cod].margenOverride=(val===''?null:Number(val));
@@ -476,6 +487,7 @@ async function editarMargen(cod,val){
 // Marca/desmarca un producto como "encargable" (se puede vender por seña/encargo).
 async function editarEncargable(cod,val){
   if(sinPermiso('productos.editar_precio','No tenés permiso para editar productos')){ render(); return; }
+  if(!await requireAdmin()){ render(); return; }
   var r=await window.sp('setEncargableProducto',{codigo:cod,encargable:!!val});
   if(!r.ok){ toast('Error: '+r.error,'error'); render(); return; }
   if(PRODS[cod]) PRODS[cod].encargable=!!val;
@@ -552,6 +564,7 @@ function parseImport(text){
 }
 async function editarPrecio(cod,lista,val){
   if(sinPermiso('productos.editar_precio','No tenés permiso para editar precios')) return;
+  if(!await requireAdmin()){ render(); return; }
   if(val===''){ toast('Poné un precio (0 no borra)','error'); return; }
   // Editar una lista DERIVADA la fija a mano (manual): deja de seguir al Minorista
   // hasta que se la "vuelva a automático". Requiere el candado (clave) abierto.
@@ -581,6 +594,7 @@ async function volverAuto(cod,lista){
 // Editar Minorista (base): guarda y RECALCULA todas las derivadas.
 async function editarMinorista(cod,val){
   if(sinPermiso('productos.editar_precio','No tenés permiso para editar precios')) return;
+  if(!await requireAdmin()){ render(); return; }
   if(val===''){ toast('Poné el precio Minorista','error'); return; }
   var min=Number(val);
   var r=await window.sp('setPrecioProducto',{codigo:cod,lista:baseName,precio:min});
@@ -816,6 +830,7 @@ async function crearListaUI(){
 }
 async function toggleActivo(cod){
   var p=PRODS[cod]; if(!p) return;
+  if(!await requireAdmin()){ render(); return; }
   var nuevo=(p.activo===false);
   if(!nuevo && !confirm('¿Dar de baja "'+(p.nombre||cod)+'"? (deja de venderse; se puede reactivar)')) return;
   var r=await window.sp('setProductoActivo',{codigo:cod,activo:nuevo});
@@ -824,6 +839,7 @@ async function toggleActivo(cod){
 }
 async function eliminarProductoUI(cod){
   var p=PRODS[cod]; if(!p) return;
+  if(!await requireAdmin()){ render(); return; }
   if(!confirm('¿BORRAR definitivamente "'+(p.nombre||cod)+'"?\n\nSe elimina del catálogo junto con sus precios y stock. Esto no se puede deshacer.\n\n(Si el producto tiene ventas o compras cargadas, no se va a poder borrar: en ese caso dalo de baja.)')) return;
   var r=await window.sp('eliminarProducto',{codigo:cod});
   if(!r.ok){ toast(r.error||'No se pudo borrar','error'); return; }

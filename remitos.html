@@ -167,18 +167,66 @@
   </div>
 </div>
 
+<div class="ov" id="ov-clave" hidden style="position:fixed;inset:0;background:rgba(15,25,45,.45);display:flex;align-items:center;justify-content:center;z-index:260;padding:16px;">
+  <div style="background:#fff;border-radius:14px;padding:22px;max-width:420px;width:100%;box-shadow:var(--shadow-pop);">
+    <h3 style="font-size:var(--fs-xl);margin-bottom:10px;">🔑 Clave de administrador</h3>
+    <p id="clave-msg" class="resumen" style="margin-bottom:12px;">Para esta acción necesitás la clave de administrador.</p>
+    <form id="clave-form" autocomplete="off">
+      <input type="password" id="clave-inp" placeholder="Clave" autocomplete="off" style="width:100%;padding:9px 11px;border:1px solid var(--border-inp);border-radius:var(--radius-sm);font-family:inherit;font-size:var(--fs-md);">
+      <div class="err" id="clave-err" style="color:var(--bad,#c0392b);font-size:.85rem;min-height:1.1em;margin-top:6px;"></div>
+      <div style="margin-top:12px;text-align:right;display:flex;gap:8px;justify-content:flex-end;">
+        <button type="button" class="btn-sec" onclick="cerrarClave(false)">Cancelar</button>
+        <button type="submit" class="btn" id="clave-ok">Confirmar</button>
+      </div>
+    </form>
+  </div>
+</div>
+
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script>window.APP_BUILD='2026-12-11';</script>
-<script src="sb-api.js?v=2026-12-11"></script>
-<script src="auth-guard.js?v=2026-12-11"></script>
-<script src="nav.js?v=2026-12-11"></script>
+<script>window.APP_BUILD='2026-12-11.4';</script>
+<script src="sb-api.js?v=2026-12-11.4"></script>
+<script src="auth-guard.js?v=2026-12-11.4"></script>
+<script src="nav.js?v=2026-12-11.4"></script>
 <script>
 var sb=window.sbClient;
 var PRODS={}, SUCS=[], SUCID={}, sucActual='', REMITOS=[], BALANZAS={}, carritoRem=[], PLUS={}, HIST_VISTA=[];
 var balCfg={ prefijo:'20', dato:'peso', codlen:5, datolen:5 };
 function fmt$(n){ return '$'+Math.round(Number(n)||0).toLocaleString('es-AR'); }
 function toast(m,t){ var c=document.getElementById('toast-c'); var e=document.createElement('div'); e.className='toast'+(t?' '+t:''); e.textContent=m; c.appendChild(e); setTimeout(function(){e.remove();},2600); }
+
+// ---- Clave de ADMINISTRADOR (misma clave de supervisor; se pide 1 vez por sesión) ----
+var _clavePromise=null;
+function pedirClaveAdmin(msg){
+  return new Promise(function(resolve){
+    _clavePromise=resolve;
+    var m=document.getElementById('clave-msg'); if(m) m.textContent=msg||'Para esta acción necesitás la clave de administrador.';
+    var err=document.getElementById('clave-err'); if(err) err.textContent='';
+    var inp=document.getElementById('clave-inp'); if(inp) inp.value='';
+    document.getElementById('ov-clave').hidden=false;
+    if(inp) setTimeout(function(){ inp.focus(); }, 30);
+  });
+}
+function cerrarClave(ok){ document.getElementById('ov-clave').hidden=true; var r=_clavePromise; _clavePromise=null; if(r) r(!!ok); }
+async function requireAdmin(msg){
+  return await pedirClaveAdmin(msg);   // pide la clave SIEMPRE (no se recuerda por sesión)
+}
+document.addEventListener('DOMContentLoaded', function(){
+  var f=document.getElementById('clave-form');
+  if(f) f.addEventListener('submit', async function(e){
+    e.preventDefault();
+    var btn=document.getElementById('clave-ok'), err=document.getElementById('clave-err');
+    var clave=(document.getElementById('clave-inp')||{}).value||'';
+    if(!clave){ if(err) err.textContent='Escribí la clave.'; return; }
+    btn.disabled=true; btn.textContent='Verificando…';
+    var r=await window.sp('verificarClaveAutorizacion',{clave:clave});
+    btn.disabled=false; btn.textContent='Confirmar';
+    if(r && r.sinRpc){ if(err) err.textContent='Falta correr mayorista_editable.sql en Supabase.'; return; }
+    if(!r || !r.ok){ if(err) err.textContent='No se pudo verificar. Probá de nuevo.'; return; }
+    if(!r.valido){ if(err) err.textContent='Clave incorrecta (o no hay clave configurada en Configuración).'; return; }
+    cerrarClave(true);
+  });
+});
 
 document.getElementById('login-form').addEventListener('submit', async function(e){
   e.preventDefault(); var btn=document.getElementById('li-btn'), err=document.getElementById('li-err'); err.textContent=''; btn.disabled=true; btn.textContent='Entrando…';
@@ -553,6 +601,7 @@ async function anularUI(id, num){
 // Revierte la recepción de un remito ya recibido (total/parcial): deshace stock
 // del destino, borra la deuda entre locales y lo reabre en tránsito para corregirlo.
 async function revertirRecepUI(id, num){
+  if(!await requireAdmin('Revertir la recepción de un remito requiere clave de administrador.')) return;
   if(!confirm('¿Revertir la recepción del remito '+num+'?\n\n• Sale del stock del DESTINO lo que había entrado.\n• Se borra la deuda entre locales de este remito.\n• El remito vuelve a "en tránsito" para editarlo o procesarlo de nuevo.\n\nSirve para corregir una recepción mal cargada (p. ej. cantidades deformadas).')) return;
   var r=await window.sp('revertirRecepcionRemito',{ id:id });
   if(r && r.sinRpc){ toast(r.error,'error'); return; }
@@ -562,6 +611,7 @@ async function revertirRecepUI(id, num){
 // Editar cantidades emitidas de un remito EN TRÁNSITO (ajusta el stock del origen).
 var editRemitoId=null, editDetalle=[];
 async function editarRemitoUI(id, num){
+  if(!await requireAdmin('Editar un remito requiere clave de administrador.')) return;
   editRemitoId=id;
   var r=await window.sf('getRemitoDetalle&id='+id); if(!r.ok){ toast('Error: '+r.error,'error'); return; }
   editDetalle=(r.detalle||[]).filter(function(d){ return d.codigo!=null && !d.disposicion; });   // solo líneas en tránsito
