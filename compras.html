@@ -253,10 +253,10 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script>window.APP_BUILD='2026-12-11.4';</script>
-<script src="sb-api.js?v=2026-12-11.4"></script>
-<script src="auth-guard.js?v=2026-12-11.4"></script>
-<script src="nav.js?v=2026-12-11.4"></script>
+<script>window.APP_BUILD='2026-12-14.1';</script>
+<script src="sb-api.js?v=2026-12-14.1"></script>
+<script src="auth-guard.js?v=2026-12-14.1"></script>
+<script src="nav.js?v=2026-12-14.1"></script>
 <script>
 var sb=window.sbClient;
 var PRODS={}, SUCS=[], PROVS=[], CG=[], FORMAS=['Efectivo','Tarjeta','Virtual','Cuenta Corriente'];
@@ -787,8 +787,25 @@ async function guardarGastoUI(){
   var base={ fecha:document.getElementById('g-fecha').value, sucursal:sucActual, categoriaId:(document.getElementById('g-cat').value||null), proveedorId:(document.getElementById('g-prov').value||null), formaPago:forma, comprobante:document.getElementById('g-comp').value.trim(), descripcion:desc };
 
   if(gastoEditId){
-    var locEd = document.getElementById('g-multi').checked ? (function(){ var f=null; document.querySelectorAll('#g-imput .gi-loc:checked').forEach(function(c){ if(!f) f=c.value; }); return f; })() : (document.getElementById('g-local-uno')?document.getElementById('g-local-uno').value:sucActual);
-    var pe=Object.assign({}, base, { id:gastoEditId, destinatario:(locEd||sucActual), monto:montoTotal });
+    // Conservar el local donde se pagó/cargó el gasto original (no moverlo al local actual al editar).
+    var gOrig=GASTOS.find(function(x){return x.id===gastoEditId;})||{};
+    var sucOrig=SUCID[gOrig.sucursalId]||sucActual;
+    var baseEd=Object.assign({}, base, { sucursal:sucOrig });
+    if(document.getElementById('g-multi').checked){
+      // Reparto multi-local al editar: la fila que estás editando toma el primer local; los demás se crean como filas nuevas.
+      var splitsE=[];
+      document.querySelectorAll('#g-imput .gi-loc:checked').forEach(function(c){ var l=c.value; var mi=document.querySelector('#g-imput .gi-monto[data-loc="'+l.replace(/"/g,'&quot;')+'"]'); var mo=mi?(Number(mi.value)||0):0; if(mo>0) splitsE.push({local:l, monto:mo}); });
+      if(!splitsE.length){ toast('Poné el monto de al menos un local','error'); return; }
+      for(var k=0;k<splitsE.length;k++){
+        var payE=Object.assign({}, baseEd, { destinatario:splitsE[k].local, monto:splitsE[k].monto });
+        if(k===0) payE.id=gastoEditId;
+        var rE=await window.sp('guardarGasto',payE);
+        if(!rE.ok){ toast('Error en '+splitsE[k].local+': '+rE.error,'error'); return; }
+      }
+      toast('Gasto actualizado'+(splitsE.length>1?(' y repartido en '+splitsE.length+' locales'):'')); cancelarEdicionGasto(); cargarGastos(); return;
+    }
+    var locEd = document.getElementById('g-local-uno')?document.getElementById('g-local-uno').value:sucOrig;
+    var pe=Object.assign({}, baseEd, { id:gastoEditId, destinatario:(locEd||sucOrig), monto:montoTotal });
     var re=await window.sp('guardarGasto',pe);
     if(!re.ok){ toast('Error: '+re.error,'error'); return; }
     toast('Gasto actualizado'); cancelarEdicionGasto(); cargarGastos(); return;
