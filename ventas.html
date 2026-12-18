@@ -8,6 +8,9 @@
 <link rel="stylesheet" href="estilos.css">
 <style>
   /* Propios de Ventas (usan los tokens de estilos.css) */
+  /* Panel de encargos: inputs, selects, date y number con el MISMO alto exacto
+     (cada tipo calcula su alto interno distinto; se fija parejo para todos). */
+  .enc-grid input, .enc-grid select{ height:38px; box-sizing:border-box; width:100%; line-height:normal; }
   header{background:linear-gradient(90deg,var(--brand),var(--brand-2));color:#fff;padding:12px 22px;display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;}
   header .ttl{font-size:var(--fs-xl);font-weight:700;}
   header nav a{color:#dbe8ff;text-decoration:none;font-size:var(--fs-sm);font-weight:600;margin-right:14px;}
@@ -239,7 +242,7 @@
     <h3>📦 Encargos (señas) — <span id="enc-local" style="font-weight:600;"></span></h3>
     <div class="card" style="margin-bottom:12px;">
       <label class="mini">Tomar una seña (anticipo)</label>
-      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:6px;">
+      <div class="enc-grid" style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:6px;">
         <div><label class="mini">Producto</label><select id="en-prod" style="width:100%;box-sizing:border-box;"></select></div>
         <div><label class="mini">Cantidad</label><input id="en-cant" type="number" min="0" step="any" value="1" class="inp" style="box-sizing:border-box;"></div>
         <div><label class="mini">Cliente</label><input id="en-cli" placeholder="Nombre" autocomplete="off" class="inp" style="box-sizing:border-box;"></div>
@@ -306,10 +309,10 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script>window.APP_BUILD='2026-12-18.2';</script>
-<script src="sb-api.js?v=2026-12-18.2"></script>
-<script src="auth-guard.js?v=2026-12-18.2"></script>
-<script src="nav.js?v=2026-12-18.2"></script>
+<script>window.APP_BUILD='2026-12-18.3';</script>
+<script src="sb-api.js?v=2026-12-18.3"></script>
+<script src="auth-guard.js?v=2026-12-18.3"></script>
+<script src="nav.js?v=2026-12-18.3"></script>
 <script>
 // Celular: Ventas queda en modo "solo consulta" (ver historial). No se puede vender desde el cel.
 (function(){ try{ if(window.matchMedia('(max-width:760px),(hover:none) and (pointer:coarse)').matches){ (document.body||document.documentElement).classList.add('solo-hist'); } }catch(e){} })();
