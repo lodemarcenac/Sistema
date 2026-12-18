@@ -241,10 +241,11 @@
       <label class="mini">Tomar una seña (anticipo)</label>
       <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:6px;">
         <div><label class="mini">Producto</label><select id="en-prod" style="width:100%;box-sizing:border-box;"></select></div>
-        <div><label class="mini">Cliente</label><input id="en-cli" placeholder="Nombre" autocomplete="off" style="width:100%;box-sizing:border-box;"></div>
-        <div><label class="mini">Teléfono</label><input id="en-tel" placeholder="(opcional)" autocomplete="off" style="width:100%;box-sizing:border-box;"></div>
-        <div><label class="mini">Fecha de retiro</label><input id="en-fecha" type="date" style="width:100%;box-sizing:border-box;"></div>
-        <div><label class="mini">Seña $</label><input id="en-sena" type="text" inputmode="decimal" placeholder="0" oninput="fmtMilesInput(this)" style="width:100%;box-sizing:border-box;"></div>
+        <div><label class="mini">Cantidad</label><input id="en-cant" type="number" min="0" step="any" value="1" class="inp" style="box-sizing:border-box;"></div>
+        <div><label class="mini">Cliente</label><input id="en-cli" placeholder="Nombre" autocomplete="off" class="inp" style="box-sizing:border-box;"></div>
+        <div><label class="mini">Teléfono</label><input id="en-tel" placeholder="(opcional)" autocomplete="off" class="inp" style="box-sizing:border-box;"></div>
+        <div><label class="mini">Fecha de retiro</label><input id="en-fecha" type="date" class="inp" style="box-sizing:border-box;"></div>
+        <div><label class="mini">Seña $</label><input id="en-sena" type="text" inputmode="decimal" placeholder="0" oninput="fmtMilesInput(this)" class="inp" style="box-sizing:border-box;"></div>
         <div><label class="mini">Forma de pago</label><select id="en-forma" style="width:100%;box-sizing:border-box;"></select></div>
       </div>
       <div style="margin-top:10px;"><button class="btn" onclick="guardarSena()">Guardar seña</button></div>
@@ -259,7 +260,7 @@
         <button class="btn-sec" onclick="exportarEncargos(this)">⬇ Excel</button>
       </span>
     </div>
-    <div class="tblwrap" style="max-height:46vh;overflow:auto;"><table class="cart-t"><thead><tr><th>Cliente</th><th>Producto</th><th class="num">Seña</th><th>Retiro</th><th></th></tr></thead><tbody id="en-tbody"></tbody></table></div>
+    <div class="tblwrap" style="max-height:46vh;overflow:auto;"><table class="cart-t"><thead><tr><th>Cliente</th><th>Producto</th><th class="num">Cant</th><th class="num">Seña</th><th>Retiro</th><th></th></tr></thead><tbody id="en-tbody"></tbody></table></div>
     <div class="acts" style="margin-top:12px;"><button class="btn-sec" onclick="document.getElementById('ov-encargos').hidden=true">Cerrar</button></div>
   </div>
 </div>
@@ -305,10 +306,10 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script>window.APP_BUILD='2026-12-18.1';</script>
-<script src="sb-api.js?v=2026-12-18.1"></script>
-<script src="auth-guard.js?v=2026-12-18.1"></script>
-<script src="nav.js?v=2026-12-18.1"></script>
+<script>window.APP_BUILD='2026-12-18.2';</script>
+<script src="sb-api.js?v=2026-12-18.2"></script>
+<script src="auth-guard.js?v=2026-12-18.2"></script>
+<script src="nav.js?v=2026-12-18.2"></script>
 <script>
 // Celular: Ventas queda en modo "solo consulta" (ver historial). No se puede vender desde el cel.
 (function(){ try{ if(window.matchMedia('(max-width:760px),(hover:none) and (pointer:coarse)').matches){ (document.body||document.documentElement).classList.add('solo-hist'); } }catch(e){} })();
@@ -842,15 +843,17 @@ function abrirEncargos(){
   cargarPendientes();
 }
 async function cargarPendientes(){
-  var tb=document.getElementById('en-tbody'); tb.innerHTML='<tr><td colspan="5" class="muted" style="padding:14px;text-align:center;">Cargando…</td></tr>';
+  var tb=document.getElementById('en-tbody'); tb.innerHTML='<tr><td colspan="6" class="muted" style="padding:14px;text-align:center;">Cargando…</td></tr>';
   var r=await window.sf('getEncargos&sucursal='+encodeURIComponent(sucActual||''));
-  if(r && r.sinTabla){ tb.innerHTML='<tr><td colspan="5" class="muted" style="padding:14px;text-align:center;">Falta correr encargos_schema.sql / encargos_rpc.sql en Supabase.</td></tr>'; ENCARGOS_PEND=[]; return; }
+  if(r && r.sinTabla){ tb.innerHTML='<tr><td colspan="6" class="muted" style="padding:14px;text-align:center;">Falta correr encargos_schema.sql / encargos_rpc.sql en Supabase.</td></tr>'; ENCARGOS_PEND=[]; return; }
   ENCARGOS_PEND=(r && r.ok ? r.encargos : [])||[];
-  if(!ENCARGOS_PEND.length){ tb.innerHTML='<tr><td colspan="5" class="muted" style="padding:14px;text-align:center;">Sin encargos pendientes.</td></tr>'; document.getElementById('en-info').textContent='Pendientes de retiro'; return; }
+  if(!ENCARGOS_PEND.length){ tb.innerHTML='<tr><td colspan="6" class="muted" style="padding:14px;text-align:center;">Sin encargos pendientes.</td></tr>'; document.getElementById('en-info').textContent='Pendientes de retiro'; return; }
   document.getElementById('en-info').textContent=ENCARGOS_PEND.length+' pendiente'+(ENCARGOS_PEND.length!==1?'s':'')+' de retiro';
   tb.innerHTML=ENCARGOS_PEND.map(function(e){
     var ret=e.fechaRetiro?new Date(e.fechaRetiro+'T00:00:00').toLocaleDateString('es-AR'):'—';
-    return '<tr><td>'+(e.cliente||'—')+(e.tel?(' <span class="muted">'+e.tel+'</span>'):'')+'</td><td>'+(e.producto||'')+'</td><td class="num">'+fmt$(e.sena)+'</td><td>'+ret+'</td>'+
+    var cant=(e.cantidad!=null&&e.cantidad!=='')?(+Number(e.cantidad)):1;
+    var cantTxt=(Math.round(cant*1000)/1000).toString();
+    return '<tr><td>'+(e.cliente||'—')+(e.tel?(' <span class="muted">'+e.tel+'</span>'):'')+'</td><td>'+(e.producto||'')+'</td><td class="num">'+cantTxt+'</td><td class="num">'+fmt$(e.sena)+'</td><td>'+ret+'</td>'+
       '<td style="white-space:nowrap;"><button class="btn-sec" onclick="abrirRetiro('+e.id+')">Retirar</button> <button class="btn-sec" onclick="abrirAnular('+e.id+')" title="Anular">✕</button></td></tr>';
   }).join('');
 }
@@ -867,19 +870,20 @@ async function exportarEncargos(btn){
     var encs=(r && r.ok ? r.encargos : [])||[];
     if(!encs.length){ toast('No hay encargos para exportar con ese filtro','error'); return; }
     var estLbl={pendiente:'Pendiente',retirado:'Retirado',anulado:'Anulado'};
-    var aoa=[['Local','Cliente','Teléfono','Producto','Código','Categoría','Marca','Fecha retiro','Estado','Seña','Forma seña','Creado']];
+    var aoa=[['Local','Cliente','Teléfono','Producto','Cantidad','Código','Categoría','Marca','Fecha retiro','Estado','Seña','Forma seña','Creado']];
     var totSena=0;
     encs.forEach(function(e){
       var ret=e.fechaRetiro?new Date(e.fechaRetiro+'T00:00:00').toLocaleDateString('es-AR',{timeZone:'America/Argentina/Buenos_Aires',day:'2-digit',month:'2-digit',year:'numeric'}):'';
       var cre=e.creado?new Date(e.creado).toLocaleDateString('es-AR',{timeZone:'America/Argentina/Buenos_Aires',day:'2-digit',month:'2-digit',year:'numeric'}):'';
+      var cant=(e.cantidad!=null&&e.cantidad!=='')?(Math.round((+Number(e.cantidad))*1000)/1000):1;
       totSena+=Number(e.sena)||0;
-      aoa.push([ e.local||'', e.cliente||'', e.tel||'', e.producto||'', e.codigo||'', e.categoria||'', e.marca||'',
+      aoa.push([ e.local||'', e.cliente||'', e.tel||'', e.producto||'', cant, e.codigo||'', e.categoria||'', e.marca||'',
                  ret, (estLbl[e.estado]||e.estado||''), Math.round((Number(e.sena)||0)*100)/100, e.formaSena||'', cre ]);
     });
     aoa.push([]);
-    aoa.push(['','','','','','','','','TOTAL señas', Math.round(totSena*100)/100,'','']);
+    aoa.push(['','','','','','','','','','TOTAL señas', Math.round(totSena*100)/100,'','']);
     var ws=XLSX.utils.aoa_to_sheet(aoa);
-    ws['!cols']=[{wch:16},{wch:22},{wch:14},{wch:26},{wch:10},{wch:16},{wch:14},{wch:12},{wch:11},{wch:12},{wch:14},{wch:12}];
+    ws['!cols']=[{wch:16},{wch:22},{wch:14},{wch:26},{wch:9},{wch:10},{wch:16},{wch:14},{wch:12},{wch:11},{wch:12},{wch:14},{wch:12}];
     var wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Encargos');
     var ambito=(alcance==='todos')?'Todos':String(sucActual||'').replace(/[^\w]+/g,'-');
     var estSuf=(estado==='todos')?'todos':estado;
@@ -895,12 +899,13 @@ async function guardarSena(){
   var cli=(document.getElementById('en-cli').value||'').trim(); if(!cli){ toast('Poné el nombre del cliente','error'); return; }
   var sena=window.parseMiles(document.getElementById('en-sena').value); if(sena<=0){ toast('Poné el monto de la seña','error'); return; }
   var forma=document.getElementById('en-forma').value||'Efectivo';
+  var cant=Number(document.getElementById('en-cant').value); if(!(cant>0)) cant=1;
   var r=await window.sp('crearEncargo',{ sucursal:sucActual, codigo:cod, productoNombre:(PRODS[cod]?PRODS[cod].nombre:cod),
-    clienteNombre:cli, clienteTel:(document.getElementById('en-tel').value||'').trim(),
+    clienteNombre:cli, clienteTel:(document.getElementById('en-tel').value||'').trim(), cantidad:cant,
     fechaRetiro:(document.getElementById('en-fecha').value||null), sena:sena, formaPago:forma });
   if(!r.ok){ toast('Error: '+(r.error||'?'),'error'); return; }
   toast('Seña registrada');
-  document.getElementById('en-cli').value=''; document.getElementById('en-tel').value=''; document.getElementById('en-sena').value=''; document.getElementById('en-fecha').value='';
+  document.getElementById('en-cli').value=''; document.getElementById('en-tel').value=''; document.getElementById('en-sena').value=''; document.getElementById('en-fecha').value=''; document.getElementById('en-cant').value='1';
   cargarPendientes(); verificarCaja();
 }
 function abrirRetiro(id){
@@ -910,12 +915,14 @@ function abrirRetiro(id){
   var pesable=(e.tipo!=='unidad');
   document.getElementById('rt-sub').textContent=(e.producto||'')+' · '+(e.cliente||'')+' · seña '+fmt$(e.sena);
   document.getElementById('rt-cant-lbl').textContent=pesable?'Kg':'Cantidad';
-  var cantEl=document.getElementById('rt-cant'); cantEl.step=pesable?'0.001':'1'; cantEl.value='';
+  var cantEl=document.getElementById('rt-cant'); cantEl.step=pesable?'0.001':'1';
+  cantEl.value=(e.cantidad!=null&&e.cantidad!=='')?(+Number(e.cantidad)):'';
   var unit=(PRODS[e.codigo] && PRODS[e.codigo].precio && PRODS[e.codigo].precio[baseName]) ? PRODS[e.codigo].precio[baseName] : '';
   var unitEl=document.getElementById('rt-unit'); unitEl.value=(unit||''); fmtMilesInput(unitEl);
   document.getElementById('rt-total').value='';
   document.getElementById('rt-sena').textContent=fmt$(e.sena);
   document.getElementById('rt-saldo').textContent=fmt$(0);
+  recalcRetiro();  // si quedaron cantidad y precio precargados, arma el total y el saldo
   document.getElementById('ov-retiro').hidden=false;
 }
 function recalcRetiro(){

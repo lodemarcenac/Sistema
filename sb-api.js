@@ -651,7 +651,7 @@
     getEncargos: async function(params){
       params=params||{};
       var m=await sucIdMap();
-      var q=sb.from('encargos').select('id,sucursal_id,producto_id,producto_nombre,cliente_nombre,cliente_tel,fecha_retiro,estado,creado_at,prod:productos(codigo_interno,tipo,categoria:categorias(nombre),marca),senas:encargo_senas(monto,tipo,forma_pago)').order('fecha_retiro',{ascending:true,nullsFirst:false}).limit(3000);
+      var q=sb.from('encargos').select('id,sucursal_id,producto_id,producto_nombre,cantidad,cliente_nombre,cliente_tel,fecha_retiro,estado,creado_at,prod:productos(codigo_interno,tipo,categoria:categorias(nombre),marca),senas:encargo_senas(monto,tipo,forma_pago)').order('fecha_retiro',{ascending:true,nullsFirst:false}).limit(3000);
       var est=params.estado || 'pendiente';
       if(est!=='todos' && est!=='all') q=q.eq('estado', est);
       if(params.sucursal){ var sid=m[params.sucursal]; if(sid) q=q.eq('sucursal_id',sid); }
@@ -662,7 +662,7 @@
         var sena=0, forma='';
         (e.senas||[]).forEach(function(s){ if(s.tipo==='sena'){ sena+=Number(s.monto)||0; if(!forma) forma=s.forma_pago||''; } });
         var pr=e.prod||{};
-        return { id:e.id, local:sn[e.sucursal_id]||'', producto:e.producto_nombre||'', productoId:e.producto_id,
+        return { id:e.id, local:sn[e.sucursal_id]||'', producto:e.producto_nombre||'', productoId:e.producto_id, cantidad:(e.cantidad!=null?Number(e.cantidad):1),
                  codigo:(pr.codigo_interno||''), tipo:(pr.tipo||'pesable'), categoria:(pr.categoria?pr.categoria.nombre:''), marca:(pr.marca||''),
                  cliente:e.cliente_nombre||'', tel:e.cliente_tel||'', fechaRetiro:e.fecha_retiro,
                  estado:e.estado, sena:sena, formaSena:forma, creado:e.creado_at };
@@ -822,6 +822,7 @@
       var pid=p.productoId||null; if(!pid && p.codigo){ try{ pid=await prodIdPorCod(String(p.codigo)); }catch(e){} }
       var r=await sb.rpc('encargo_crear',{p:{ sucursal_id:sid, producto_id:(pid||null), producto_nombre:(p.productoNombre||null),
         cliente_id:(p.clienteId||null), cliente_nombre:(p.clienteNombre||null), cliente_tel:(p.clienteTel||null),
+        cantidad:(Number(p.cantidad)>0?Number(p.cantidad):1),
         fecha_retiro:(p.fechaRetiro||null), sena:(Number(p.sena)||0), forma_pago:(p.formaPago||null), observaciones:(p.observaciones||null) }});
       if(r.error){ if(/function|does not exist|schema cache|could not find/i.test(r.error.message||'')) return {ok:false, error:'Falta correr encargos_rpc.sql en Supabase.'}; throw r.error; }
       return r.data||{ok:true};
