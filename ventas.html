@@ -70,10 +70,16 @@
   .pay-bar .falt{ margin:0; flex:1 1 auto; text-align:right; }
   .pay-bar .btn-cobrar{ width:auto; min-width:200px; padding:9px 26px; font-size:var(--fs-base); }
   .ov{position:fixed;inset:0;background:rgba(15,25,45,.45);display:flex;align-items:center;justify-content:center;z-index:150;padding:16px;}
-  .ov .box{background:#fff;border-radius:14px;padding:22px;max-width:420px;width:100%;box-shadow:var(--shadow-pop);}
+  .ov .box{background:#fff;border-radius:14px;padding:22px;max-width:420px;width:100%;box-shadow:var(--shadow-pop);max-height:calc(100vh - 32px);overflow-y:auto;}
   .ov h3{font-size:var(--fs-xl);margin-bottom:10px;}
   .ov input{width:100%;padding:12px;border:1px solid var(--border-inp);border-radius:var(--radius-sm);font-size:var(--fs-xl);text-align:center;font-family:inherit;margin:8px 0 14px;}
   .ov .acts{display:flex;gap:8px;justify-content:flex-end;}
+  /* Encargos: la caja es columna; la lista absorbe el alto sobrante y scrollea
+     ella sola, así el botón Cerrar queda SIEMPRE visible abajo aunque la
+     pantalla sea baja (antes el Cerrar quedaba cortado fuera de la ventana). */
+  #ov-encargos .box{display:flex;flex-direction:column;}
+  #ov-encargos .box>*{flex:0 0 auto;}
+  #ov-encargos .tblwrap{flex:1 1 auto;min-height:0;}
   .ticket{font-family:'Courier New',monospace;font-size:12px;white-space:pre-wrap;background:#fff;color:#000;padding:6px;}
   /* --- Ventas a pantalla completa: siempre entra en una pantalla; solo el carrito scrollea --- */
   #app{ display:flex; flex-direction:column; height:100vh; }
@@ -309,10 +315,10 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script>window.APP_BUILD='2026-12-18.3';</script>
-<script src="sb-api.js?v=2026-12-18.3"></script>
-<script src="auth-guard.js?v=2026-12-18.3"></script>
-<script src="nav.js?v=2026-12-18.3"></script>
+<script>window.APP_BUILD='2026-12-18.4';</script>
+<script src="sb-api.js?v=2026-12-18.4"></script>
+<script src="auth-guard.js?v=2026-12-18.4"></script>
+<script src="nav.js?v=2026-12-18.4"></script>
 <script>
 // Celular: Ventas queda en modo "solo consulta" (ver historial). No se puede vender desde el cel.
 (function(){ try{ if(window.matchMedia('(max-width:760px),(hover:none) and (pointer:coarse)').matches){ (document.body||document.documentElement).classList.add('solo-hist'); } }catch(e){} })();
