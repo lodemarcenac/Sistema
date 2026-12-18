@@ -652,7 +652,8 @@
       params=params||{};
       var m=await sucIdMap();
       var q=sb.from('encargos').select('id,sucursal_id,producto_id,producto_nombre,cliente_nombre,cliente_tel,fecha_retiro,estado,creado_at,prod:productos(codigo_interno,tipo,categoria:categorias(nombre),marca),senas:encargo_senas(monto,tipo,forma_pago)').order('fecha_retiro',{ascending:true,nullsFirst:false}).limit(3000);
-      q=q.eq('estado', params.estado || 'pendiente');
+      var est=params.estado || 'pendiente';
+      if(est!=='todos' && est!=='all') q=q.eq('estado', est);
       if(params.sucursal){ var sid=m[params.sucursal]; if(sid) q=q.eq('sucursal_id',sid); }
       var r=await q;
       if(r.error){ if(/relation|does not exist|schema cache|could not find/i.test(r.error.message||'')) return {ok:true, encargos:[], sinTabla:true}; throw r.error; }

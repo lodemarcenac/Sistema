@@ -250,7 +250,15 @@
       <div style="margin-top:10px;"><button class="btn" onclick="guardarSena()">Guardar seña</button></div>
       <div class="muted" id="en-caja-aviso" style="margin-top:6px;"></div>
     </div>
-    <div class="muted" id="en-info" style="margin-bottom:6px;">Pendientes de retiro</div>
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+      <span class="muted" id="en-info">Pendientes de retiro</span>
+      <span style="margin-left:auto;display:flex;align-items:center;gap:6px;">
+        <label class="mini" style="margin:0;">Bajar</label>
+        <select id="en-exp-alcance" style="padding:4px 6px;"><option value="local">Este local</option><option value="todos">Todos los locales</option></select>
+        <select id="en-exp-estado" style="padding:4px 6px;"><option value="pendiente">Pendientes</option><option value="retirado">Retirados</option><option value="anulado">Anulados</option><option value="todos">Todos los estados</option></select>
+        <button class="btn-sec" onclick="exportarEncargos(this)">⬇ Excel</button>
+      </span>
+    </div>
     <div class="tblwrap" style="max-height:46vh;overflow:auto;"><table class="cart-t"><thead><tr><th>Cliente</th><th>Producto</th><th class="num">Seña</th><th>Retiro</th><th></th></tr></thead><tbody id="en-tbody"></tbody></table></div>
     <div class="acts" style="margin-top:12px;"><button class="btn-sec" onclick="document.getElementById('ov-encargos').hidden=true">Cerrar</button></div>
   </div>
@@ -297,10 +305,10 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script>window.APP_BUILD='2026-12-14.1';</script>
-<script src="sb-api.js?v=2026-12-14.1"></script>
-<script src="auth-guard.js?v=2026-12-14.1"></script>
-<script src="nav.js?v=2026-12-14.1"></script>
+<script>window.APP_BUILD='2026-12-18.1';</script>
+<script src="sb-api.js?v=2026-12-18.1"></script>
+<script src="auth-guard.js?v=2026-12-18.1"></script>
+<script src="nav.js?v=2026-12-18.1"></script>
 <script>
 // Celular: Ventas queda en modo "solo consulta" (ver historial). No se puede vender desde el cel.
 (function(){ try{ if(window.matchMedia('(max-width:760px),(hover:none) and (pointer:coarse)').matches){ (document.body||document.documentElement).classList.add('solo-hist'); } }catch(e){} })();
@@ -845,6 +853,41 @@ async function cargarPendientes(){
     return '<tr><td>'+(e.cliente||'—')+(e.tel?(' <span class="muted">'+e.tel+'</span>'):'')+'</td><td>'+(e.producto||'')+'</td><td class="num">'+fmt$(e.sena)+'</td><td>'+ret+'</td>'+
       '<td style="white-space:nowrap;"><button class="btn-sec" onclick="abrirRetiro('+e.id+')">Retirar</button> <button class="btn-sec" onclick="abrirAnular('+e.id+')" title="Anular">✕</button></td></tr>';
   }).join('');
+}
+async function exportarEncargos(btn){
+  if(typeof XLSX==='undefined'){ toast('No se pudo cargar el exportador','error'); return; }
+  var alcance=(document.getElementById('en-exp-alcance')||{}).value||'local';
+  var estado=(document.getElementById('en-exp-estado')||{}).value||'pendiente';
+  var txt=btn?btn.textContent:''; if(btn){ btn.disabled=true; btn.textContent='Generando…'; }
+  try{
+    var qs='getEncargos&estado='+encodeURIComponent(estado);
+    if(alcance!=='todos') qs+='&sucursal='+encodeURIComponent(sucActual||'');
+    var r=await window.sf(qs);
+    if(r && r.sinTabla){ toast('Falta correr encargos_schema.sql / encargos_rpc.sql en Supabase','error'); return; }
+    var encs=(r && r.ok ? r.encargos : [])||[];
+    if(!encs.length){ toast('No hay encargos para exportar con ese filtro','error'); return; }
+    var estLbl={pendiente:'Pendiente',retirado:'Retirado',anulado:'Anulado'};
+    var aoa=[['Local','Cliente','Teléfono','Producto','Código','Categoría','Marca','Fecha retiro','Estado','Seña','Forma seña','Creado']];
+    var totSena=0;
+    encs.forEach(function(e){
+      var ret=e.fechaRetiro?new Date(e.fechaRetiro+'T00:00:00').toLocaleDateString('es-AR',{timeZone:'America/Argentina/Buenos_Aires',day:'2-digit',month:'2-digit',year:'numeric'}):'';
+      var cre=e.creado?new Date(e.creado).toLocaleDateString('es-AR',{timeZone:'America/Argentina/Buenos_Aires',day:'2-digit',month:'2-digit',year:'numeric'}):'';
+      totSena+=Number(e.sena)||0;
+      aoa.push([ e.local||'', e.cliente||'', e.tel||'', e.producto||'', e.codigo||'', e.categoria||'', e.marca||'',
+                 ret, (estLbl[e.estado]||e.estado||''), Math.round((Number(e.sena)||0)*100)/100, e.formaSena||'', cre ]);
+    });
+    aoa.push([]);
+    aoa.push(['','','','','','','','','TOTAL señas', Math.round(totSena*100)/100,'','']);
+    var ws=XLSX.utils.aoa_to_sheet(aoa);
+    ws['!cols']=[{wch:16},{wch:22},{wch:14},{wch:26},{wch:10},{wch:16},{wch:14},{wch:12},{wch:11},{wch:12},{wch:14},{wch:12}];
+    var wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Encargos');
+    var ambito=(alcance==='todos')?'Todos':String(sucActual||'').replace(/[^\w]+/g,'-');
+    var estSuf=(estado==='todos')?'todos':estado;
+    var hoyStr=new Date().toLocaleDateString('en-CA',{timeZone:'America/Argentina/Buenos_Aires'});
+    XLSX.writeFile(wb, 'Encargos_'+ambito+'_'+estSuf+'_'+hoyStr+'.xlsx');
+    toast('Exportados '+encs.length+' encargo'+(encs.length!==1?'s':''));
+  }catch(err){ toast('Error al exportar: '+(err.message||err),'error'); }
+  finally{ if(btn){ btn.disabled=false; btn.textContent=txt; } }
 }
 async function guardarSena(){
   if(!cajaOK){ toast('Abrí la caja del día para tomar señas','error'); return; }
