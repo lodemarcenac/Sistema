@@ -158,6 +158,7 @@
           <div><label style="display:block;font-size:var(--fs-xs);color:var(--muted);font-weight:600;margin-bottom:3px;">Desde</label><input id="cc-desde" type="date" onchange="cargarConfirmadas()" style="padding:7px 9px;border:1px solid var(--border-inp);border-radius:var(--radius-sm);font-family:inherit;"></div>
           <div><label style="display:block;font-size:var(--fs-xs);color:var(--muted);font-weight:600;margin-bottom:3px;">Hasta</label><input id="cc-hasta" type="date" onchange="cargarConfirmadas()" style="padding:7px 9px;border:1px solid var(--border-inp);border-radius:var(--radius-sm);font-family:inherit;"></div>
           <div style="flex:1;min-width:170px;"><label style="display:block;font-size:var(--fs-xs);color:var(--muted);font-weight:600;margin-bottom:3px;">Buscar</label><input id="cc-buscar" placeholder="Proveedor o comprobante…" oninput="renderConfirmadas()" style="width:100%;padding:7px 9px;border:1px solid var(--border-inp);border-radius:var(--radius-sm);font-family:inherit;"></div>
+          <button class="btn-sec" onclick="exportarCompras()" title="Descargar a Excel TODAS las compras de TODOS los locales, un renglón por producto (fecha, local, proveedor, comprobante, producto, kg). Útil para detectar kilos mal cargados. Respeta el filtro de fechas.">⬇ Excel renglones (todos los locales)</button>
         </div>
         <div class="tblwrap"><table class="data compact"><thead><tr><th></th><th>Fecha</th><th>Proveedor</th><th class="num">Monto</th><th>Comprobante</th><th>Forma de pago</th><th></th></tr></thead><tbody id="conf-tbody"></tbody></table></div>
       </div>
@@ -253,10 +254,10 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script>window.APP_BUILD='2026-12-22.5';</script>
-<script src="sb-api.js?v=2026-12-22.5"></script>
-<script src="auth-guard.js?v=2026-12-22.5"></script>
-<script src="nav.js?v=2026-12-22.5"></script>
+<script>window.APP_BUILD='2026-12-22.6';</script>
+<script src="sb-api.js?v=2026-12-22.6"></script>
+<script src="auth-guard.js?v=2026-12-22.6"></script>
+<script src="nav.js?v=2026-12-22.6"></script>
 <script>
 var sb=window.sbClient;
 var PRODS={}, SUCS=[], PROVS=[], CG=[], FORMAS=['Efectivo','Tarjeta','Virtual','Cuenta Corriente'];
@@ -651,6 +652,29 @@ async function exportarGastos(){
   var wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Gastos');
   var rango=(desde||hasta)?('_'+(desde||'ini')+'_a_'+(hasta||'hoy')):'';
   XLSX.writeFile(wb, 'Gastos_todos_los_locales'+rango+'.xlsx');
+}
+
+// Exporta a Excel TODAS las compras confirmadas de TODOS los locales, un renglón
+// por producto. Sirve para detectar y luego corregir kilos mal cargados.
+async function exportarCompras(){
+  if(typeof XLSX==='undefined'){ toast('No se pudo cargar el exportador (sin internet). Probá de nuevo.','error'); return; }
+  var desde=document.getElementById('cc-desde').value, hasta=document.getElementById('cc-hasta').value;
+  var q=(document.getElementById('cc-buscar').value||'').trim().toLowerCase();
+  toast('Generando Excel de compras (todos los locales)…');
+  var qs='getComprasLineas'; if(desde) qs+='&desde='+desde; if(hasta) qs+='&hasta='+hasta;
+  var r=await window.sf(qs);
+  var filas=(r&&r.ok?r.filas:[])||[];
+  if(q) filas=filas.filter(function(f){ return (f.proveedor+' '+f.comprobante+' '+f.producto+' '+f.local).toLowerCase().indexOf(q)>=0; });
+  if(!filas.length){ toast('No hay compras para exportar en ese filtro','error'); return; }
+  var aoa=[['Fecha','Local','Proveedor','Comprobante','Código','Producto','Tipo','Cantidad','Unidad','Costo unit.','Costo total']];
+  filas.forEach(function(f){
+    aoa.push([ arDisp(f.fecha), f.local, f.proveedor, f.comprobante, f.codigo, f.producto, f.tipo, f.cantidad, (f.tipo==='unidad'?'un':'kg'), f.costo_unit, f.costo ]);
+  });
+  var ws=XLSX.utils.aoa_to_sheet(aoa);
+  ws['!cols']=[{wch:11},{wch:16},{wch:20},{wch:16},{wch:9},{wch:26},{wch:9},{wch:11},{wch:7},{wch:12},{wch:13}];
+  var wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Compras');
+  var rango=(desde||hasta)?('_'+(desde||'ini')+'_a_'+(hasta||'hoy')):'';
+  XLSX.writeFile(wb, 'Compras_renglones_todos_los_locales'+rango+'.xlsx');
 }
 
 // ---- Forma de pago (Efectivo -> Caja del día / guardada) e imputación a locales ----

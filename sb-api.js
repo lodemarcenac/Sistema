@@ -607,6 +607,33 @@
       var pmC=await perfilNombres();
       return {ok:true, compras:(r.data||[]).map(function(c){ return { id:c.id, comprobante:c.comprobante||'', total:Number(c.total)||0, fecha:c.fecha, formaPago:c.forma_pago||'', pagoMonto:Number(c.pago_monto)||0, proveedor:(c.proveedor?c.proveedor.nombre:''), cargadoPor:nombreUsuario(pmC,c.usuario_id), editadaPor:nombreUsuario(pmC,c.editada_por), editadaAt:c.editada_at||null, items:(c.detalle||[]).map(function(d){ return { nombre:(d.producto?(d.producto.nombre||d.producto.codigo_interno):'(s/producto)'), cantidad:Number(d.cantidad)||0, costo_unit:Number(d.costo_unit)||0, costo:Number(d.costo)||0 }; }) }; })};
     },
+    // Renglones planos de TODAS las compras confirmadas (todos los locales),
+    // una fila por producto, para auditar/corregir kilos mal cargados.
+    getComprasLineas: async function(params){
+      params=params||{};
+      var q=sb.from('compras').select('comprobante,fecha,sucursal:sucursales(nombre),proveedor:proveedores(nombre),detalle:compras_detalle(cantidad,costo_unit,costo,producto:productos(nombre,codigo_interno,tipo))').eq('estado','completa');
+      if(params.desde) q=q.gte('fecha',desdeAR(params.desde));
+      if(params.hasta) q=q.lte('fecha',hastaAR(params.hasta));
+      var r=await q.order('fecha',{ascending:false}).limit(5000); if(r.error) throw r.error;
+      var filas=[];
+      (r.data||[]).forEach(function(c){
+        (c.detalle||[]).forEach(function(d){
+          filas.push({
+            fecha:c.fecha,
+            local:(c.sucursal?c.sucursal.nombre:''),
+            proveedor:(c.proveedor?c.proveedor.nombre:''),
+            comprobante:c.comprobante||'',
+            codigo:(d.producto?d.producto.codigo_interno:''),
+            producto:(d.producto?(d.producto.nombre||d.producto.codigo_interno):'(s/producto)'),
+            tipo:(d.producto?d.producto.tipo:''),
+            cantidad:Number(d.cantidad)||0,
+            costo_unit:Number(d.costo_unit)||0,
+            costo:Number(d.costo)||0
+          });
+        });
+      });
+      return {ok:true, filas:filas};
+    },
     getCheques: async function(params){
       params=params||{};
       var m=await sucIdMap();
