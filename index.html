@@ -43,6 +43,9 @@
   .cmp-tabla th{color:#8891a3;font-size:.72rem;text-transform:uppercase;letter-spacing:.04em;}
   .cmp-tabla td{font-variant-numeric:tabular-nums;}
   .vacio{padding:40px 16px;text-align:center;color:#8891a3;background:#fff;border:1px dashed #c7cede;border-radius:10px;}
+  .subtabs{display:flex;gap:6px;background:#fff;border-bottom:1px solid #dde2ea;padding:8px 22px 0;}
+  .stab{background:#eef2f8;border:1px solid #dbe2ee;border-bottom:none;color:#5a6472;padding:7px 16px;border-radius:8px 8px 0 0;cursor:pointer;font-size:.85rem;font-weight:700;}
+  .stab.active{background:#2f6fd6;border-color:#2f6fd6;color:#fff;}
   /* login */
   #login{position:fixed;inset:0;background:linear-gradient(160deg,#1257c4,#0d3f92);display:flex;align-items:center;justify-content:center;z-index:100;padding:20px;}
   #login .box{background:#fff;border-radius:14px;padding:30px 28px;width:100%;max-width:360px;box-shadow:0 20px 60px rgba(0,0,0,.3);}
@@ -76,23 +79,33 @@
   <header>
     <div style="display:flex;align-items:center;gap:20px;flex-wrap:wrap;">
       <div>
-        <div class="ttl">📊 Tablero de Ventas</div>
+        <div class="ttl" id="ttl">📊 Tablero de Ventas</div>
         <div class="sub" id="sub">—</div>
       </div>
       <nav style="display:flex;gap:14px;"><a href="index.html" style="color:#fff;font-weight:600;font-size:.85rem;text-decoration:none;">📊 Tablero</a><a href="productos.html" style="color:#dbe8ff;font-weight:600;font-size:.85rem;text-decoration:none;">🏷️ Productos</a><a href="clientes.html" style="color:#dbe8ff;font-weight:600;font-size:.85rem;text-decoration:none;">👥 Clientes</a><a href="stock.html" style="color:#dbe8ff;font-weight:600;font-size:.85rem;text-decoration:none;">📦 Stock</a><a href="compras.html" style="color:#dbe8ff;font-weight:600;font-size:.85rem;text-decoration:none;">🧾 Compras</a><a href="remitos.html" style="color:#dbe8ff;font-weight:600;font-size:.85rem;text-decoration:none;">🔄 Remitos</a><a href="cuentas.html" style="color:#dbe8ff;font-weight:600;font-size:.85rem;text-decoration:none;">📒 Cuentas</a><a href="caja.html" style="color:#dbe8ff;font-weight:600;font-size:.85rem;text-decoration:none;">💵 Caja</a><a href="ventas.html" style="color:#dbe8ff;font-weight:600;font-size:.85rem;text-decoration:none;">🛒 Ventas</a><a href="configuracion.html" style="color:#dbe8ff;font-weight:600;font-size:.85rem;text-decoration:none;">⚙️ Config</a></nav>
     </div>
     <button id="btn-salir">Salir</button>
   </header>
-  <div class="barra" id="filtros"></div>
-  <main id="main"><div class="vacio">Cargando…</div></main>
+  <div class="subtabs">
+    <button class="stab active" id="stab-ventas">📊 Ventas</button>
+    <button class="stab" id="stab-compras">📦 Compras</button>
+  </div>
+  <div id="tab-ventas">
+    <div class="barra" id="filtros"></div>
+    <main id="main"><div class="vacio">Cargando…</div></main>
+  </div>
+  <div id="tab-compras" hidden>
+    <div class="barra" id="cmp-filtros"></div>
+    <main id="cmp-main"><div class="vacio">Cargando…</div></main>
+  </div>
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-<script>window.APP_BUILD='2026-12-22.2';</script>
-<script src="sb-api.js?v=2026-12-22.2"></script>
-<script src="auth-guard.js?v=2026-12-22.2"></script>
-<script src="nav.js?v=2026-12-22.2"></script>
+<script>window.APP_BUILD='2026-12-22.4';</script>
+<script src="sb-api.js?v=2026-12-22.4"></script>
+<script src="auth-guard.js?v=2026-12-22.4"></script>
+<script src="nav.js?v=2026-12-22.4"></script>
 <script>
 // ---- Config Supabase (URL + anon key = públicas, van en el cliente) ----
 const SUPABASE_URL = 'https://wnrnnecqauzqvdopyuyr.supabase.co';
@@ -274,6 +287,91 @@ function initFiltros(){
   selAnio=new Set(aniosGlobales().map(String));
   selMes=new Set(MESES.map((_,i)=>String(i+1)));
   selFP=new Set(FORMAS.map(f=>f[0]));
+}
+
+// ---- Sub-solapas Ventas / Compras ----
+document.getElementById('stab-ventas').addEventListener('click',()=>switchTablero('ventas'));
+document.getElementById('stab-compras').addEventListener('click',()=>switchTablero('compras'));
+function switchTablero(t){
+  const esV=t==='ventas';
+  document.getElementById('stab-ventas').classList.toggle('active',esV);
+  document.getElementById('stab-compras').classList.toggle('active',!esV);
+  document.getElementById('tab-ventas').hidden=!esV;
+  document.getElementById('tab-compras').hidden=esV;
+  document.getElementById('ttl').textContent=esV?'📊 Tablero de Ventas':'📦 Tablero de Compras';
+  document.getElementById('sub').style.visibility=esV?'':'hidden';
+  if(!esV) renderCompras();
+}
+
+// ---- TABLERO DE COMPRAS (kg) ----
+const CMP={data:{},anios:[],productos:[],loaded:false,chart:null,selAnio:new Set(),selMes:new Set(),selProd:new Set()};
+function fmtKg(n){ return Number(n).toLocaleString('es-AR',{maximumFractionDigits:0}); }
+function escA(s){ return String(s).replace(/&/g,'&amp;').replace(/"/g,'&quot;'); }
+async function renderCompras(){
+  if(!CMP.loaded){
+    document.getElementById('cmp-main').innerHTML='<div class="vacio">Cargando…</div>';
+    const r=await sb.rpc('compras_kg_mensual');
+    if(r.error){ document.getElementById('cmp-main').innerHTML='<div class="vacio">No se pudo cargar.<br><small>'+r.error.message+'</small></div>'; return; }
+    const d={},prods={},anios={};
+    (r.data||[]).forEach(x=>{ const a=x.anio,m=x.mes,p=x.producto,kg=Number(x.kg)||0;
+      d[a]=d[a]||{}; d[a][m]=d[a][m]||{}; d[a][m][p]=(d[a][m][p]||0)+kg; prods[p]=(prods[p]||0)+kg; anios[a]=1; });
+    CMP.data=d;
+    CMP.anios=Object.keys(anios).map(Number).sort((a,b)=>a-b);
+    CMP.productos=Object.keys(prods).sort((a,b)=>prods[b]-prods[a]);
+    CMP.anios.forEach(y=>CMP.selAnio.add(String(y)));
+    MESES.forEach((_,i)=>CMP.selMes.add(String(i+1)));
+    CMP.productos.forEach(p=>CMP.selProd.add(p));
+    CMP.loaded=true;
+  }
+  renderFiltrosCompras(); renderGraficoCompras();
+}
+function chipRowC(lbl,kind,items){
+  const allOn=items.length>0&&items.every(i=>i.on), noneOn=items.every(i=>!i.on);
+  return '<div class="frow"><span class="lbl">'+lbl+'</span>'+
+    items.map(it=>'<span class="chip'+(it.on?' active':'')+'" data-k="'+kind+'" data-v="'+escA(it.val)+'">'+it.txt+'</span>').join('')+
+    '<span class="chip mini'+(allOn?' active':'')+'" data-k="'+kind+'" data-v="__todos__">Todos</span>'+
+    '<span class="chip mini'+(noneOn?' active':'')+'" data-k="'+kind+'" data-v="__ninguno__">Ninguno</span></div>';
+}
+function renderFiltrosCompras(){
+  const cont=document.getElementById('cmp-filtros');
+  cont.innerHTML=
+    chipRowC('Años','anio',CMP.anios.map(y=>({val:String(y),txt:String(y),on:CMP.selAnio.has(String(y))})))+
+    chipRowC('Meses','mes',MESES.map((m,i)=>({val:String(i+1),txt:m,on:CMP.selMes.has(String(i+1))})))+
+    chipRowC('Productos','prod',CMP.productos.map(p=>({val:p,txt:p,on:CMP.selProd.has(p)})));
+  cont.querySelectorAll('.chip').forEach(ch=>ch.addEventListener('click',function(){
+    const kind=this.getAttribute('data-k'), v=this.getAttribute('data-v');
+    const set=kind==='anio'?CMP.selAnio:kind==='mes'?CMP.selMes:CMP.selProd;
+    const all=kind==='anio'?CMP.anios.map(String):kind==='mes'?MESES.map((_,i)=>String(i+1)):CMP.productos;
+    if(v==='__todos__'){ set.clear(); all.forEach(x=>set.add(x)); }
+    else if(v==='__ninguno__'){ set.clear(); }
+    else { if(set.has(v)) set.delete(v); else set.add(v); }
+    renderFiltrosCompras(); renderGraficoCompras();
+  }));
+}
+function renderGraficoCompras(){
+  if(CMP.chart){ try{CMP.chart.destroy();}catch(e){} CMP.chart=null; }
+  const main=document.getElementById('cmp-main');
+  const anios=[...CMP.selAnio].map(Number).sort((a,b)=>a-b);
+  const meses=[...CMP.selMes].map(Number).sort((a,b)=>a-b);
+  if(!anios.length||!meses.length||!CMP.selProd.size){ main.innerHTML='<div class="vacio">Elegí al menos un año, un mes y un producto.</div>'; return; }
+  const kgYM=(y,m)=>{ const o=CMP.data[y]&&CMP.data[y][m]; if(!o) return 0; let s=0; CMP.selProd.forEach(p=>s+=o[p]||0); return s; };
+  let totalSel=0; const perProd={};
+  anios.forEach(y=>meses.forEach(m=>{ const o=CMP.data[y]&&CMP.data[y][m]; if(o) CMP.selProd.forEach(p=>{ const v=o[p]||0; totalSel+=v; perProd[p]=(perProd[p]||0)+v; }); }));
+  const lblMeses=meses.length<12?('meses: '+meses.map(m=>MESES[m-1]).join(', ')):'año completo';
+  const arr=Object.keys(perProd).map(p=>({p,kg:perProd[p]})).filter(x=>x.kg>0).sort((a,b)=>b.kg-a.kg);
+  const filasP=arr.map(x=>'<tr><td>'+x.p+'</td><td style="text-align:right">'+fmtKg(x.kg)+'</td><td style="text-align:right">'+(totalSel>0?(x.kg/totalSel*100).toFixed(1):'0')+'%</td></tr>').join('');
+  main.innerHTML=
+    '<div class="cardg" style="margin-bottom:16px;"><h4>Compras por kilos · '+lblMeses+'</h4>'+
+    '<div class="cmp-b" style="font-size:.8rem;color:#5a6472;margin-bottom:8px;"><b>'+fmtKg(totalSel)+' kg</b> en la selección · '+anios.length+' año(s) · '+CMP.selProd.size+' producto(s)</div>'+
+    '<div class="cwrap" style="height:340px;"><canvas id="cmp-canvas"></canvas></div></div>'+
+    '<div class="seccion-head sh-ventas">📦 KILOS POR PRODUCTO</div>'+
+    '<div class="cardg"><div style="overflow-x:auto"><table class="cmp-tabla"><thead><tr><th>Producto</th><th style="text-align:right">Kg</th><th style="text-align:right">% del total</th></tr></thead><tbody>'+(filasP||'<tr><td colspan="3" style="text-align:center;color:#8891a3;padding:14px;">Sin datos.</td></tr>')+'</tbody></table></div></div>';
+  const datasets=anios.map((y,i)=>({label:String(y),borderColor:colorAnio(y,i),backgroundColor:colorAnio(y,i),borderWidth:2,fill:false,tension:.3,pointRadius:3,spanGaps:true,data:meses.map(m=>Math.round(kgYM(y,m)))}));
+  CMP.chart=new Chart(document.getElementById('cmp-canvas'),{type:'line',
+    data:{labels:meses.map(m=>MESES[m-1]),datasets},
+    options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},
+      plugins:{legend:{position:'bottom',labels:{boxWidth:12,font:{size:10}}},tooltip:{callbacks:{label:c=>c.dataset.label+': '+fmtKg(c.parsed.y)+' kg'}}},
+      scales:{y:{beginAtZero:true,ticks:{callback:v=>fmtKg(v)+' kg'}}}}});
 }
 </script>
 </body>

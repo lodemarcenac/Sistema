@@ -84,10 +84,6 @@
   .pv-chart-note{font-size:var(--fs-xs);color:var(--muted);margin-top:10px;}
   .sem-bar{display:inline-block;width:100%;height:14px;background:var(--surface-3);border-radius:5px;overflow:hidden;vertical-align:middle;}
   .sem-bar span{display:block;height:100%;background:linear-gradient(90deg,var(--brand),var(--brand-2));}
-  /* Tablero de compras: selectores por chips */
-  .cmp-grp{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px;}
-  .cmp-lbl{font-size:.66rem;font-weight:700;letter-spacing:.05em;color:var(--muted);min-width:94px;text-transform:uppercase;}
-  .cmp-kpi{margin:12px 0;color:var(--ink);font-size:var(--fs-base);}
 </style>
 </head>
 <body>
@@ -117,7 +113,6 @@
   <main>
     <div class="tabs">
       <button class="tab on" data-t="dia" onclick="switchTab('dia')">📅 Tablero del día</button>
-      <button class="tab" data-t="compras" onclick="switchTab('compras')">📦 Tablero de compras</button>
       <button class="tab" data-t="pnl" onclick="switchTab('pnl')">💰 P&amp;L por local</button>
       <button class="tab" data-t="cont" onclick="switchTab('cont')">📘 P&amp;L Contable</button>
       <button class="tab" data-t="rank" onclick="switchTab('rank')">🏆 Rankings</button>
@@ -144,16 +139,6 @@
         <button class="btn-sec" onclick="cambiarSemana(0)">Esta semana</button>
       </div>
       <div id="sem-body"><div class="vacio">Cargando…</div></div>
-    </div>
-
-    <!-- ======================= TABLERO DE COMPRAS (kg) ======================= -->
-    <div id="t-compras" hidden>
-      <p class="muted" style="margin:2px 0 12px;">Compras en <b>kilos</b> por mes y producto. Combina el histórico de tu planilla (2020–2026) con las compras <b>pesables</b> cargadas en el sistema. Elegí años, meses y productos (Todos / Ninguno).</p>
-      <div id="cmp-filtros"><div class="vacio">Cargando…</div></div>
-      <div class="cmp-kpi" id="cmp-kpi"></div>
-      <div class="card p0" style="padding:12px;"><div style="position:relative;height:380px;"><canvas id="cmp-chart"></canvas></div></div>
-      <div class="seccion" style="margin-top:20px;">Por producto (según la selección)</div>
-      <div id="cmp-prodtab"></div>
     </div>
 
     <!-- ======================= P&L POR LOCAL ======================= -->
@@ -186,7 +171,17 @@
       <div id="inv-lista" style="margin-top:12px;"><div class="vacio">Cargando inventarios…</div></div>
 
       <div class="seccion" style="margin-top:26px;">📘 Estado de resultados contable</div>
-      <div id="cont-body"><div class="vacio" style="padding:16px;">El cálculo del P&amp;L Contable (Ventas − [Inventario inicial + Compras − Inventario final] − Gastos) se habilita en la próxima tanda, una vez que haya al menos dos cierres de inventario para delimitar el período.</div></div>
+      <div class="filtros">
+        <div class="field"><label>Desde</label><input type="date" id="co-desde"></div>
+        <div class="field"><label>Hasta</label><input type="date" id="co-hasta"></div>
+        <button class="btn" onclick="renderContablePnl()">Ver</button>
+        <div class="chips" style="padding-bottom:2px;">
+          <span class="chip mini" onclick="periodo('co','mesant')">Mes anterior</span>
+          <span class="chip mini" onclick="periodo('co','mes')">Este mes</span>
+          <span class="chip mini" onclick="periodo('co','anio')">Año</span>
+        </div>
+      </div>
+      <div id="cont-pnl-body"><div class="vacio" style="padding:16px;">Elegí un período (de meses completos) y tocá «Ver». Necesita el inventario de cierre del mes anterior al período y del último mes del período.</div></div>
     </div>
 
     <!-- ======================= RANKINGS ======================= -->
@@ -281,10 +276,10 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pivottable/2.23.0/pivot.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pivottable/2.23.0/pivot.es.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
-<script>window.APP_BUILD='2026-12-22.2';</script>
-<script src="sb-api.js?v=2026-12-22.2"></script>
-<script src="auth-guard.js?v=2026-12-22.2"></script>
-<script src="nav.js?v=2026-12-22.2"></script>
+<script>window.APP_BUILD='2026-12-22.4';</script>
+<script src="sb-api.js?v=2026-12-22.4"></script>
+<script src="auth-guard.js?v=2026-12-22.4"></script>
+<script src="nav.js?v=2026-12-22.4"></script>
 <script>
 var sb=window.sbClient;
 var SUCS=[], SUCID={}, TAB='dia';
@@ -331,10 +326,10 @@ async function iniciar(){
 function switchTab(name){
   TAB=name;
   document.querySelectorAll('.tab').forEach(function(b){ b.classList.toggle('on', b.getAttribute('data-t')===name); });
-  ['dia','compras','pnl','cont','rank','pivot','export'].forEach(function(t){ document.getElementById('t-'+t).hidden=(t!==name); });
+  ['dia','pnl','cont','rank','pivot','export'].forEach(function(t){ document.getElementById('t-'+t).hidden=(t!==name); });
   renderActual();
 }
-function renderActual(){ if(TAB==='dia') renderTablero(); else if(TAB==='compras') renderCompras(); else if(TAB==='pnl') renderPnl(); else if(TAB==='cont') renderContable(); else if(TAB==='rank') renderRank(); else if(TAB==='pivot') renderPivot(); }
+function renderActual(){ if(TAB==='dia') renderTablero(); else if(TAB==='pnl') renderPnl(); else if(TAB==='cont') renderContable(); else if(TAB==='rank') renderRank(); else if(TAB==='pivot') renderPivot(); }
 
 // ---- Períodos ----
 function fechaRapida(k){ var d=new Date(); if(k==='ayer') d.setDate(d.getDate()-1); document.getElementById('td-fecha').value=iso(d); renderTablero(); }
@@ -345,7 +340,7 @@ function periodo(pref, k, soloSet){
   else if(k==='anio'){ desde=new Date(hoy.getFullYear(),0,1); hasta=hoy; }
   document.getElementById(pref+'-desde').value=iso(desde);
   document.getElementById(pref+'-hasta').value=iso(hasta);
-  if(!soloSet){ if(pref==='pl') renderPnl(); else if(pref==='rk') renderRank(); else if(pref==='pv') renderPivot(); }
+  if(!soloSet){ if(pref==='pl') renderPnl(); else if(pref==='rk') renderRank(); else if(pref==='pv') renderPivot(); else if(pref==='co') renderContablePnl(); }
 }
 
 // ---- Barras horizontales ----
@@ -488,6 +483,7 @@ function invMesDefault(){ var h=new Date(); return h.getFullYear()+'-'+p2(h.getM
 function setInvMes(delta){ var h=new Date(); h.setDate(1); h.setMonth(h.getMonth()+delta); document.getElementById('inv-mes').value=h.getFullYear()+'-'+p2(h.getMonth()+1); }
 async function renderContable(){
   if(!document.getElementById('inv-mes').value) document.getElementById('inv-mes').value=invMesDefault();
+  if(!document.getElementById('co-desde').value) periodo('co','mesant',true);
   cargarPreviewInv();
   cargarInventarios();
 }
@@ -529,82 +525,36 @@ async function cargarInventarios(){
     '<div class="nota">Cada fila es la foto del stock al cierre de ese mes. El valuado de un mes es el inventario inicial del siguiente — base del P&L Contable.</div>';
 }
 function mesLargo(pk){ var y=pk.slice(0,4), m=+pk.slice(5,7); return (MESN[m-1]||'')+' '+y; }
-
-// ============================ TABLERO DE COMPRAS (kg) ============================
-var CMP={ data:{}, anios:[], productos:[], loaded:false, chart:null,
-          selAnio:new Set(), selMes:new Set(), selProd:new Set() };
-async function renderCompras(){
-  if(!CMP.loaded){
-    var r=await sb.rpc('compras_kg_mensual');
-    if(r.error){ document.getElementById('cmp-filtros').innerHTML='<div class="vacio">No se pudo cargar.<br><small>'+r.error.message+' — ¿corriste compras_historicas.sql?</small></div>'; return; }
-    var d={}, prods={}, anios={};
-    (r.data||[]).forEach(function(x){
-      var a=x.anio, m=x.mes, p=x.producto, kg=Number(x.kg)||0;
-      d[a]=d[a]||{}; d[a][m]=d[a][m]||{}; d[a][m][p]=(d[a][m][p]||0)+kg;
-      prods[p]=(prods[p]||0)+kg; anios[a]=1;
-    });
-    CMP.data=d;
-    CMP.anios=Object.keys(anios).map(Number).sort(function(a,b){return a-b;});
-    CMP.productos=Object.keys(prods).sort(function(a,b){return prods[b]-prods[a];});
-    CMP.anios.forEach(function(y){ CMP.selAnio.add(String(y)); });
-    for(var m=1;m<=12;m++) CMP.selMes.add(String(m));
-    CMP.productos.forEach(function(p){ CMP.selProd.add(p); });
-    CMP.loaded=true;
-  }
-  pintarFiltrosCompras(); pintarGraficoCompras();
-}
-function cmpChipRow(lbl, kind, items){
-  var allOn=items.length&&items.every(function(i){return i.on;}), noneOn=items.every(function(i){return !i.on;});
-  return '<div class="cmp-grp"><span class="cmp-lbl">'+lbl+'</span>'+
-    items.map(function(it){ return '<span class="chip'+(it.on?' active':'')+'" data-kind="'+kind+'" data-val="'+cmpEsc(it.val)+'">'+it.txt+'</span>'; }).join('')+
-    '<span class="chip mini'+(allOn?' active':'')+'" data-kind="'+kind+'" data-val="__todos__">Todos</span>'+
-    '<span class="chip mini'+(noneOn?' active':'')+'" data-kind="'+kind+'" data-val="__ninguno__">Ninguno</span></div>';
-}
-function cmpEsc(s){ return String(s).replace(/&/g,'&amp;').replace(/"/g,'&quot;'); }
-function pintarFiltrosCompras(){
-  var cont=document.getElementById('cmp-filtros');
-  cont.innerHTML=
-    cmpChipRow('AÑOS','anio', CMP.anios.map(function(y){return {val:String(y),txt:String(y),on:CMP.selAnio.has(String(y))};}))+
-    cmpChipRow('MESES','mes', MESN.map(function(m,i){return {val:String(i+1),txt:m,on:CMP.selMes.has(String(i+1))};}))+
-    cmpChipRow('PRODUCTOS','prod', CMP.productos.map(function(p){return {val:p,txt:p,on:CMP.selProd.has(p)};}));
-  cont.querySelectorAll('.chip').forEach(function(ch){
-    ch.addEventListener('click',function(){
-      var kind=ch.getAttribute('data-kind'), val=ch.getAttribute('data-val');
-      var set = kind==='anio'?CMP.selAnio : kind==='mes'?CMP.selMes : CMP.selProd;
-      var all = kind==='anio'?CMP.anios.map(String) : kind==='mes'?MESN.map(function(_,i){return String(i+1);}) : CMP.productos;
-      if(val==='__todos__'){ all.forEach(function(v){set.add(v);}); }
-      else if(val==='__ninguno__'){ set.clear(); }
-      else { if(set.has(val)) set.delete(val); else set.add(val); }
-      pintarFiltrosCompras(); pintarGraficoCompras();
-    });
+async function renderContablePnl(){
+  var desde=document.getElementById('co-desde').value, hasta=document.getElementById('co-hasta').value;
+  if(!desde||!hasta){ toast('Elegí un período','error'); return; }
+  var body=document.getElementById('cont-pnl-body'); body.innerHTML='<div class="vacio">Cargando…</div>';
+  var r=await sb.rpc('reporte_pnl_contable',{ p_desde:desde, p_hasta:hasta });
+  if(r.error){ body.innerHTML='<div class="vacio">No se pudo cargar.<br><small>'+r.error.message+' — ¿corriste reporte_pnl_contable.sql?</small></div>'; return; }
+  var rows=(r.data||[]).map(function(x){
+    var ventas=Number(x.ventas)||0, compras=Number(x.compras)||0, gastos=Number(x.gastos)||0;
+    var ii=(x.inv_inicial==null?null:Number(x.inv_inicial)), ifi=(x.inv_final==null?null:Number(x.inv_final));
+    var falta=(ii==null||ifi==null);
+    var cmv=falta?null:(ii+compras-ifi);
+    var resultado=falta?null:(ventas-cmv-gastos);
+    return {local:x.sucursal, ventas:ventas, ii:ii, compras:compras, ifi:ifi, cmv:cmv, gastos:gastos, resultado:resultado, falta:falta};
   });
-}
-function pintarGraficoCompras(){
-  var anios=Array.from(CMP.selAnio).map(Number).sort(function(a,b){return a-b;});
-  var meses=Array.from(CMP.selMes).map(Number).sort(function(a,b){return a-b;});
-  function kgYM(y,m){ var o=CMP.data[y]&&CMP.data[y][m]; if(!o) return 0; var s=0; CMP.selProd.forEach(function(p){ s+=o[p]||0; }); return s; }
-  var totalSel=0, perProd={};
-  anios.forEach(function(y){ meses.forEach(function(m){ var o=CMP.data[y]&&CMP.data[y][m]; if(o){ CMP.selProd.forEach(function(p){ var v=o[p]||0; totalSel+=v; perProd[p]=(perProd[p]||0)+v; }); } }); });
-  document.getElementById('cmp-kpi').innerHTML='<b>'+fmtKg(totalSel)+' kg</b> en la selección · '+anios.length+' año(s) · '+meses.length+' mes(es) · '+CMP.selProd.size+' producto(s)';
-  if(CMP.chart){ CMP.chart.destroy(); CMP.chart=null; }
-  if(!anios.length||!meses.length||!CMP.selProd.size){
-    document.getElementById('cmp-prodtab').innerHTML='<div class="vacio" style="padding:16px;">Elegí al menos un año, un mes y un producto.</div>'; return;
-  }
-  var datasets=anios.map(function(y,i){ var col=PV_PAL[i%PV_PAL.length];
-    return { label:String(y), data:meses.map(function(m){return Math.round(kgYM(y,m));}),
-      borderColor:col, backgroundColor:col, borderWidth:2, fill:false, tension:.3, pointRadius:3, spanGaps:true }; });
-  CMP.chart=new Chart(document.getElementById('cmp-chart'),{ type:'line',
-    data:{ labels:meses.map(function(m){return MESN[m-1];}), datasets:datasets },
-    options:{ responsive:true, maintainAspectRatio:false, interaction:{mode:'index',intersect:false},
-      scales:{ y:{ beginAtZero:true, title:{display:true,text:'kg'}, ticks:{callback:function(v){return fmtKg(v);}} } },
-      plugins:{ legend:{position:'bottom',labels:{boxWidth:12,font:{size:11}}},
-        tooltip:{ callbacks:{ label:function(c){return c.dataset.label+': '+fmtKg(c.parsed.y)+' kg';} } } } }
-  });
-  var arr=Object.keys(perProd).map(function(p){return {p:p,kg:perProd[p]};}).filter(function(x){return x.kg>0;}).sort(function(a,b){return b.kg-a.kg;});
-  var filas=arr.map(function(x){ return '<tr><td>'+x.p+'</td><td class="num">'+fmtKg(x.kg)+'</td><td class="num">'+(totalSel>0?(x.kg/totalSel*100).toFixed(1):'0')+'%</td></tr>'; }).join('');
-  document.getElementById('cmp-prodtab').innerHTML='<div class="card p0"><div class="tblwrap"><table class="data">'+
-    '<thead><tr><th>Producto</th><th class="num">Kg</th><th class="num">% del total</th></tr></thead>'+
-    '<tbody>'+(filas||'<tr><td colspan="3" style="text-align:center;padding:16px;color:var(--muted);">Sin datos.</td></tr>')+'</tbody></table></div></div>';
+  var tot={ventas:0,compras:0,gastos:0,ii:0,ifi:0,cmv:0,resultado:0}, hayCompletas=false, hayFalta=false;
+  rows.forEach(function(r){ tot.ventas+=r.ventas; tot.compras+=r.compras; tot.gastos+=r.gastos;
+    if(!r.falta){ hayCompletas=true; tot.ii+=r.ii; tot.ifi+=r.ifi; tot.cmv+=r.cmv; tot.resultado+=r.resultado; } else hayFalta=true; });
+  function cel(v){ return '<td class="num">'+fmt$(v)+'</td>'; }
+  function celN(v){ return v==null?'<td class="num" style="color:var(--muted);">—</td>':'<td class="num">'+fmt$(v)+'</td>'; }
+  function resCel(v){ return v==null?'<td class="num" style="color:var(--muted);">falta inv.</td>':'<td class="num '+(v>=0?'pos':'neg')+'">'+fmt$(v)+'</td>'; }
+  var filas=rows.map(function(r){
+    return '<tr><td>'+r.local+'</td>'+cel(r.ventas)+celN(r.ii)+cel(r.compras)+celN(r.ifi)+resCel(r.cmv)+cel(r.gastos)+resCel(r.resultado)+'</tr>';
+  }).join('');
+  body.innerHTML=
+    '<div class="card p0"><div class="tblwrap"><table class="data">'+
+    '<thead><tr><th>Local</th><th class="num">Ventas</th><th class="num">Inv. inicial</th><th class="num">+ Compras</th><th class="num">− Inv. final</th><th class="num">= CMV</th><th class="num">Gastos</th><th class="num">Resultado</th></tr></thead>'+
+    '<tbody>'+(filas||'<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:24px;">Sin datos.</td></tr>')+'</tbody>'+
+    '<tfoot><tr><td>TOTAL</td>'+cel(tot.ventas)+celN(hayCompletas?tot.ii:null)+cel(tot.compras)+celN(hayCompletas?tot.ifi:null)+resCel(hayCompletas?tot.cmv:null)+cel(tot.gastos)+resCel(hayCompletas?tot.resultado:null)+'</tr></tfoot>'+
+    '</table></div></div>'+
+    '<div class="nota">CMV contable = Inventario inicial + Compras − Inventario final. Resultado = Ventas − CMV − Gastos. «Inv. inicial» = cierre del mes anterior al período; «Inv. final» = cierre del mes de «hasta». '+(hayFalta?'<b>Algún local no tiene la foto de inventario de uno de los bordes del período</b>: registrala en la sección de arriba (mismo mes) para que calcule.':'')+' A diferencia del P&L por local (costo = último costo × lo vendido), este incluye merma/desperdicio: lo que salió del stock y no se vendió.</div>';
 }
 
 // ============================ RANKINGS ============================
