@@ -103,10 +103,10 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-<script>window.APP_BUILD='2026-12-22.6';</script>
-<script src="sb-api.js?v=2026-12-22.6"></script>
-<script src="auth-guard.js?v=2026-12-22.6"></script>
-<script src="nav.js?v=2026-12-22.6"></script>
+<script>window.APP_BUILD='2026-12-22.7';</script>
+<script src="sb-api.js?v=2026-12-22.7"></script>
+<script src="auth-guard.js?v=2026-12-22.7"></script>
+<script src="nav.js?v=2026-12-22.7"></script>
 <script>
 // ---- Config Supabase (URL + anon key = públicas, van en el cliente) ----
 const SUPABASE_URL = 'https://wnrnnecqauzqvdopyuyr.supabase.co';
@@ -350,7 +350,7 @@ function renderFiltrosCompras(){
   }));
 }
 function renderGraficoCompras(){
-  if(CMP.chart){ try{CMP.chart.destroy();}catch(e){} CMP.chart=null; }
+  (CMP.charts||[]).forEach(c=>{try{c.destroy();}catch(e){}}); CMP.charts=[];
   const main=document.getElementById('cmp-main');
   const anios=[...CMP.selAnio].map(Number).sort((a,b)=>a-b);
   const meses=[...CMP.selMes].map(Number).sort((a,b)=>a-b);
@@ -359,20 +359,30 @@ function renderGraficoCompras(){
   let totalSel=0; const perProd={};
   anios.forEach(y=>meses.forEach(m=>{ const o=CMP.data[y]&&CMP.data[y][m]; if(o) CMP.selProd.forEach(p=>{ const v=o[p]||0; totalSel+=v; perProd[p]=(perProd[p]||0)+v; }); }));
   const lblMeses=meses.length<12?('meses: '+meses.map(m=>MESES[m-1]).join(', ')):'año completo';
+  // Tabla comparativa por año: Kilos + variación vs año previo (sobre meses elegidos)
+  let filasA='', prev=null;
+  anios.forEach(y=>{ let tot=0; meses.forEach(m=>tot+=kgYM(y,m));
+    filasA+='<tr><td><b>'+y+'</b></td><td style="text-align:right">'+fmtKg(tot)+' kg</td><td style="text-align:right">'+(prev!=null?pctTxt(tot,prev):'—')+'</td></tr>';
+    prev=tot; });
+  const tablaAnio=
+    '<div class="cardg" style="margin-bottom:16px;"><h4>Comparativo por año · '+lblMeses+'</h4>'+
+    '<div style="overflow-x:auto"><table class="cmp-tabla"><thead><tr><th>Año</th><th style="text-align:right">Kilos</th><th style="text-align:right">Δ vs período anterior</th></tr></thead><tbody>'+filasA+'</tbody></table></div>'+
+    '<div class="cmp-b"><b>'+fmtKg(totalSel)+' kg</b> en la selección · '+CMP.selProd.size+' producto(s)</div></div>';
+  // Tabla por producto
   const arr=Object.keys(perProd).map(p=>({p,kg:perProd[p]})).filter(x=>x.kg>0).sort((a,b)=>b.kg-a.kg);
   const filasP=arr.map(x=>'<tr><td>'+x.p+'</td><td style="text-align:right">'+fmtKg(x.kg)+'</td><td style="text-align:right">'+(totalSel>0?(x.kg/totalSel*100).toFixed(1):'0')+'%</td></tr>').join('');
   main.innerHTML=
-    '<div class="cardg" style="margin-bottom:16px;"><h4>Compras por kilos · '+lblMeses+'</h4>'+
-    '<div class="cmp-b" style="font-size:.8rem;color:#5a6472;margin-bottom:8px;"><b>'+fmtKg(totalSel)+' kg</b> en la selección · '+anios.length+' año(s) · '+CMP.selProd.size+' producto(s)</div>'+
-    '<div class="cwrap" style="height:340px;"><canvas id="cmp-canvas"></canvas></div></div>'+
-    '<div class="seccion-head sh-ventas">📦 KILOS POR PRODUCTO</div>'+
+    tablaAnio+
+    '<div class="seccion-head sh-ventas">📦 KILOS COMPRADOS (por mes)</div>'+
+    '<div class="grid3">'+card('cmp-bar','Barras — por mes')+card('cmp-line','Líneas — por mes')+'</div>'+
+    '<div class="seccion-head sh-clientes">📊 KILOS POR PRODUCTO</div>'+
     '<div class="cardg"><div style="overflow-x:auto"><table class="cmp-tabla"><thead><tr><th>Producto</th><th style="text-align:right">Kg</th><th style="text-align:right">% del total</th></tr></thead><tbody>'+(filasP||'<tr><td colspan="3" style="text-align:center;color:#8891a3;padding:14px;">Sin datos.</td></tr>')+'</tbody></table></div></div>';
-  const datasets=anios.map((y,i)=>({label:String(y),borderColor:colorAnio(y,i),backgroundColor:colorAnio(y,i),borderWidth:2,fill:false,tension:.3,pointRadius:3,spanGaps:true,data:meses.map(m=>Math.round(kgYM(y,m)))}));
-  CMP.chart=new Chart(document.getElementById('cmp-canvas'),{type:'line',
-    data:{labels:meses.map(m=>MESES[m-1]),datasets},
-    options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},
-      plugins:{legend:{position:'bottom',labels:{boxWidth:12,font:{size:10}}},tooltip:{callbacks:{label:c=>c.dataset.label+': '+fmtKg(c.parsed.y)+' kg'}}},
-      scales:{y:{beginAtZero:true,ticks:{callback:v=>fmtKg(v)+' kg'}}}}});
+  const mkDs=(linea)=>anios.map((y,i)=>({label:String(y),borderColor:colorAnio(y,i),backgroundColor:colorAnio(y,i),borderWidth:linea?2:1,fill:false,tension:.3,pointRadius:linea?3:0,spanGaps:true,data:meses.map(m=>Math.round(kgYM(y,m)))}));
+  const opts={responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},
+    plugins:{legend:{position:'bottom',labels:{boxWidth:12,font:{size:10}}},tooltip:{callbacks:{label:c=>c.dataset.label+': '+fmtKg(c.parsed.y)+' kg'}}},
+    scales:{y:{beginAtZero:true,ticks:{callback:v=>fmtKg(v)+' kg'}}}};
+  CMP.charts.push(new Chart(document.getElementById('cmp-bar'),{type:'bar',data:{labels:meses.map(m=>MESES[m-1]),datasets:mkDs(false)},options:opts}));
+  CMP.charts.push(new Chart(document.getElementById('cmp-line'),{type:'line',data:{labels:meses.map(m=>MESES[m-1]),datasets:mkDs(true)},options:opts}));
 }
 </script>
 </body>
