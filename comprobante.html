@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Comprobante de venta</title>
+<style>
+  :root{ --ink:#1f2733; --muted:#7a8699; --line:#e6e9f0; --brand:#1b3a5b; --bg:#eef1f6; --debe:#b45309; }
+  *{box-sizing:border-box;}
+  body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:var(--bg);color:var(--ink);margin:0;padding:18px;}
+  .wrap{max-width:660px;margin:0 auto;}
+  .topbar{display:flex;justify-content:flex-end;margin-bottom:14px;}
+  .btn-print{background:var(--brand);color:#fff;border:none;border-radius:8px;padding:11px 18px;font-size:.95rem;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:8px;}
+  .card{background:#fff;border-radius:14px;padding:26px 26px 20px;box-shadow:0 2px 14px rgba(20,40,70,.08);}
+  .head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap;}
+  .head .local{font-size:1.5rem;font-weight:800;line-height:1.1;}
+  .head .sub{color:var(--muted);font-size:.9rem;margin-top:2px;}
+  .head .vta{text-align:right;}
+  .head .vta .num{font-size:1.25rem;font-weight:800;}
+  .head .vta .fch{color:var(--muted);font-size:.9rem;margin-top:2px;}
+  .rule{height:2px;background:var(--brand);border-radius:2px;margin:16px 0 18px;}
+  .cliente{font-size:1.15rem;font-weight:700;margin-bottom:12px;}
+  table{width:100%;border-collapse:collapse;}
+  thead th{font-size:.75rem;letter-spacing:.03em;color:var(--muted);text-transform:uppercase;font-weight:600;text-align:right;padding:8px 6px;border-bottom:1px solid var(--line);background:#f7f9fc;}
+  thead th:first-child{text-align:left;}
+  tbody td{padding:11px 6px;border-bottom:1px solid var(--line);text-align:right;font-size:.95rem;}
+  tbody td:first-child{text-align:left;}
+  .prod-nom{font-weight:600;}
+  .total-row td{font-weight:800;font-size:1.05rem;border-bottom:none;padding-top:14px;}
+  .total-row .lbl{background:#f1f4f9;border-radius:8px;}
+  .saldo{margin-top:16px;}
+  .saldo .lbl{color:var(--muted);font-size:.9rem;}
+  .saldo .val{color:var(--debe);font-size:1.25rem;font-weight:800;margin-top:2px;}
+  .seccion{margin-top:26px;font-size:1.1rem;font-weight:800;}
+  .seccion .sub{color:var(--muted);font-size:.85rem;font-weight:500;margin-top:2px;}
+  .num{font-variant-numeric:tabular-nums;}
+  .foot{text-align:center;color:var(--muted);font-size:.85rem;margin-top:22px;}
+  .anul{background:#fde8e8;color:#b42318;border:1px solid #f3b4b4;border-radius:8px;padding:10px 14px;font-weight:700;text-align:center;margin-bottom:16px;}
+  .estado{padding:60px 20px;text-align:center;color:var(--muted);}
+  @media (max-width:520px){ .card{padding:20px 16px;} .head .local{font-size:1.25rem;} }
+  @media print{ body{background:#fff;padding:0;} .topbar{display:none;} .card{box-shadow:none;border-radius:0;} }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="topbar"><button class="btn-print" onclick="window.print()">🖨 Descargar / guardar PDF</button></div>
+  <div class="card" id="card"><div class="estado">Cargando comprobante…</div></div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const SUPABASE_URL='https://wnrnnecqauzqvdopyuyr.supabase.co';
+const SUPABASE_ANON='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inducm5uZWNxYXV6cXZkb3B5dXlyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODg1MzgzNTIsImV4cCI6MjEwNDExNDM1Mn0.OXajZCCXn2xcjxEP_qtDECnpaByCsbX1I7eUH0b5jw8';
+const sb=window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON);
+
+function fmt$(n){ return '$ '+Math.round(Number(n)||0).toLocaleString('es-AR'); }
+function fmtKg(n){ return (Number(n)||0).toLocaleString('es-AR',{minimumFractionDigits:3,maximumFractionDigits:3}); }
+function fmtFecha(s){ if(!s) return ''; var d=new Date(s); return d.toLocaleDateString('es-AR')+' '+d.toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit'}); }
+function esc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function qp(k){ return new URLSearchParams(location.search).get(k); }
+
+function lineaCant(it){
+  var peso=Number(it.peso)||0;
+  if(peso>0) return fmtKg(peso)+' kg';
+  var c=Number(it.cantidad)||0; return (c%1===0?c:c.toLocaleString('es-AR'))+' un';
+}
+function lineaPrecio(it){
+  var peso=Number(it.peso)||0, pk=Number(it.precio_kg)||0, imp=Number(it.importe)||0, c=Number(it.cantidad)||0;
+  if(peso>0 && pk>0) return fmt$(pk)+' / kg';
+  if(c>0) return fmt$(imp/c);
+  return fmt$(imp);
+}
+
+async function cargar(){
+  var card=document.getElementById('card');
+  var t=qp('t');
+  if(!t){ card.innerHTML='<div class="estado">Falta el código del comprobante en el enlace.</div>'; return; }
+  var r=await sb.rpc('comprobante_publico',{ p_token:t });
+  if(r.error || !r.data || !r.data.ok){
+    card.innerHTML='<div class="estado">No encontramos este comprobante.<br><small>El enlace puede ser incorrecto o la venta fue dada de baja.</small></div>'; return;
+  }
+  var d=r.data;
+  var filas=(d.items||[]).map(function(it){
+    return '<tr><td class="prod-nom">'+esc(it.nombre)+'</td>'+
+           '<td class="num">'+lineaCant(it)+'</td>'+
+           '<td class="num">'+lineaPrecio(it)+'</td>'+
+           '<td class="num">'+fmt$(it.importe)+'</td></tr>';
+  }).join('') || '<tr><td colspan="4" style="text-align:center;color:#7a8699;padding:16px;">Sin renglones.</td></tr>';
+
+  var saldoVenta = Number(d.saldo_venta)||0;
+  var htmlSaldoVenta = saldoVenta>0
+    ? '<div class="saldo"><div class="lbl">Saldo de esta venta</div><div class="val">Debe '+fmt$(saldoVenta)+'</div></div>'
+    : '';
+
+  var htmlCuenta='';
+  if(d.tiene_cuenta && (d.movimientos||[]).length){
+    var movs=(d.movimientos||[]).map(function(m){
+      return '<tr><td>'+fmtFecha(m.fecha)+'</td><td>'+esc(m.detalle)+'</td>'+
+             '<td class="num">'+fmt$(m.importe)+'</td>'+
+             '<td class="num">Debe '+fmt$(m.saldo)+'</td></tr>';
+    }).join('');
+    htmlCuenta=
+      '<div class="seccion">Cuenta corriente<div class="sub">Últimos movimientos</div></div>'+
+      '<table style="margin-top:10px;"><thead><tr><th>Fecha</th><th>Detalle</th><th class="num">Importe</th><th class="num">Saldo</th></tr></thead><tbody>'+movs+'</tbody></table>'+
+      '<div class="saldo"><div class="lbl">Total que debe</div><div class="val">Debe '+fmt$(d.saldo_total)+'</div></div>';
+  }
+
+  card.innerHTML=
+    (d.anulada?'<div class="anul">COMPROBANTE ANULADO</div>':'')+
+    '<div class="head">'+
+      '<div><div class="local">'+esc(d.local||'Comprobante')+'</div><div class="sub">Comprobante de venta</div></div>'+
+      '<div class="vta"><div class="num">'+esc(d.comprobante)+'</div><div class="fch">'+fmtFecha(d.fecha)+'</div></div>'+
+    '</div>'+
+    '<div class="rule"></div>'+
+    (d.cliente?('<div class="cliente">'+esc(d.cliente)+'</div>'):'')+
+    '<table><thead><tr><th>Producto</th><th class="num">Cantidad</th><th class="num">Precio</th><th class="num">Importe</th></tr></thead>'+
+    '<tbody>'+filas+'</tbody>'+
+    '<tfoot><tr class="total-row"><td class="lbl">Total</td><td></td><td></td><td class="num">'+fmt$(d.total)+'</td></tr></tfoot></table>'+
+    htmlSaldoVenta+
+    htmlCuenta+
+    '<div class="foot">Documento no válido como factura.</div>';
+  document.title='Comprobante '+(d.comprobante||'');
+}
+cargar();
+</script>
+</body>
+</html>
