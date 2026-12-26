@@ -315,10 +315,10 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script>window.APP_BUILD='2026-12-22.7';</script>
-<script src="sb-api.js?v=2026-12-22.7"></script>
-<script src="auth-guard.js?v=2026-12-22.7"></script>
-<script src="nav.js?v=2026-12-22.7"></script>
+<script>window.APP_BUILD='2026-12-26.1';</script>
+<script src="sb-api.js?v=2026-12-26.1"></script>
+<script src="auth-guard.js?v=2026-12-26.1"></script>
+<script src="nav.js?v=2026-12-26.1"></script>
 <script>
 // Celular: Ventas queda en modo "solo consulta" (ver historial). No se puede vender desde el cel.
 (function(){ try{ if(window.matchMedia('(max-width:760px),(hover:none) and (pointer:coarse)').matches){ (document.body||document.documentElement).classList.add('solo-hist'); } }catch(e){} })();
@@ -829,7 +829,20 @@ function mostrarOk(r,venta,pagosLimpios){
   document.getElementById('ticket').textContent=armarTicket(r,venta,pagosLimpios);
   document.getElementById('ov-ok').hidden=false;
   setTimeout(imprimirTicket, 150);   // imprime solo al cobrar (comandera 70mm)
+  // Comprobante por email: si es cliente registrado, se dispara el envío (la Edge
+  // Function decide; si el cliente no tiene email, no hace nada). No bloquea la venta.
+  if(r.venta_id && venta && venta.cliente_id) enviarComprobanteMail(r.venta_id);
   clearTimeout(okTimer); okTimer=setTimeout(nuevaVenta, 2200);   // vuelve solo a nueva venta
+}
+async function enviarComprobanteMail(ventaId){
+  try{
+    if(!window.sbClient || !window.sbClient.functions) return;
+    var r=await window.sbClient.functions.invoke('enviar-comprobante',{ body:{ venta_id:ventaId } });
+    var d=r && r.data;
+    if(r && r.error){ console.warn('comprobante mail:', r.error); return; }   // función no deployada/config: silencioso
+    if(d && d.ok){ toast('📧 Comprobante enviado a '+(d.email||'el cliente')); }
+    else if(d && d.error && d.error!=='sin_email'){ console.warn('comprobante mail:', d.error, d.detalle||''); }
+  }catch(e){ console.warn('comprobante mail:', e); }
 }
 function reimprimirDesdeOk(){ clearTimeout(okTimer); imprimirTicket(); }   // si reimprime, no auto-cierra
 
