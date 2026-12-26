@@ -60,13 +60,15 @@
     <div id="t-clientes">
       <div class="barra"><input id="q" placeholder="Buscar cliente por nombre o lista…" oninput="renderClientes()"></div>
       <div class="resumen muted" id="resumen"></div>
-      <div class="card p0"><div class="tblwrap"><table class="data"><thead><tr><th>Nombre</th><th>Lista</th><th>Administrador (local)</th><th></th></tr></thead><tbody id="cli-tbody"></tbody></table></div></div>
+      <div class="card p0"><div class="tblwrap"><table class="data"><thead><tr><th>Nombre</th><th>Lista</th><th>Administrador (local)</th><th>Email</th><th>Teléfono</th><th></th></tr></thead><tbody id="cli-tbody"></tbody></table></div></div>
       <div class="card" style="margin-top:14px;" id="nc-card">
         <h3>Nuevo cliente</h3>
         <div class="abm-nueva" style="border-top:none;padding-top:6px;">
           <div><label>Nombre</label><input id="nc-nom" placeholder="Nombre del cliente"></div>
           <div><label>Lista</label><select id="nc-lista"></select></div>
           <div><label>Administrador (local)</label><select id="nc-adm"></select></div>
+          <div><label>Email (para enviar comprobante)</label><input id="nc-email" type="email" placeholder="cliente@mail.com"></div>
+          <div><label>Teléfono</label><input id="nc-tel" placeholder="Ej: 2262 55-1234"></div>
           <button class="btn-alta" onclick="crearClienteUI()">Agregar cliente</button>
         </div>
       </div>
@@ -131,10 +133,10 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
-<script>window.APP_BUILD='2026-12-26.1';</script>
-<script src="sb-api.js?v=2026-12-26.1"></script>
-<script src="auth-guard.js?v=2026-12-26.1"></script>
-<script src="nav.js?v=2026-12-26.1"></script>
+<script>window.APP_BUILD='2026-12-26.2';</script>
+<script src="sb-api.js?v=2026-12-26.2"></script>
+<script src="auth-guard.js?v=2026-12-26.2"></script>
+<script src="nav.js?v=2026-12-26.2"></script>
 <script src="pdf-export.js?v=2026-10-22.2"></script>
 <script>
 var sb=window.sbClient;
@@ -545,8 +547,10 @@ function renderClientes(){
       var nin='<input class="cell txt" id="ce-nom" value="'+String(c.nombre).replace(/"/g,'&quot;')+'">';
       var lsel='<select class="cell" id="ce-lista">'+optsL.replace('<option>'+c.lista+'</option>','<option selected>'+c.lista+'</option>')+'</select>';
       var ssel='<select class="cell" id="ce-adm">'+optsS.replace('<option>'+c.administrador+'</option>','<option selected>'+c.administrador+'</option>')+'</select>';
+      var ein='<input class="cell txt" id="ce-email" type="email" placeholder="cliente@mail.com" value="'+String(c.email||'').replace(/"/g,'&quot;')+'">';
+      var tin='<input class="cell txt" id="ce-tel" placeholder="Teléfono" value="'+String(c.telefono||'').replace(/"/g,'&quot;')+'">';
       var acc='<button class="mini-btn" onclick="guardarCliEdit(\''+c.realId+'\')">Guardar</button><button class="mini-btn" onclick="cancelarCliEdit()">Cancelar</button>';
-      return '<tr><td>'+nin+'</td><td>'+lsel+'</td><td>'+ssel+'</td><td style="white-space:nowrap;">'+acc+'</td></tr>';
+      return '<tr><td>'+nin+'</td><td>'+lsel+'</td><td>'+ssel+'</td><td>'+ein+'</td><td>'+tin+'</td><td style="white-space:nowrap;">'+acc+'</td></tr>';
     }
     // --- Modo vista ---
     var acc='';
@@ -554,8 +558,8 @@ function renderClientes(){
       acc='<button class="mini-btn" onclick="editarCliInit(\''+c.realId+'\')">Editar</button>'+
           '<button class="x-btn" title="Eliminar cliente" onclick="borrarCli(\''+c.realId+'\',\''+String(c.nombre).replace(/'/g,"\\'")+'\')">✕</button>';
     }
-    return '<tr><td>'+c.nombre+'</td><td>'+(c.lista||'<span class="muted">—</span>')+'</td><td>'+(c.administrador||'<span class="muted">—</span>')+'</td><td style="white-space:nowrap;">'+acc+'</td></tr>';
-  }).join('') || '<tr><td colspan="4" class="muted">Sin clientes.</td></tr>';
+    return '<tr><td>'+c.nombre+'</td><td>'+(c.lista||'<span class="muted">—</span>')+'</td><td>'+(c.administrador||'<span class="muted">—</span>')+'</td><td>'+(c.email||'<span class="muted">—</span>')+'</td><td>'+(c.telefono||'<span class="muted">—</span>')+'</td><td style="white-space:nowrap;">'+acc+'</td></tr>';
+  }).join('') || '<tr><td colspan="6" class="muted">Sin clientes.</td></tr>';
 }
 function editarCliInit(realId){
   if(!puedeEditarCli()){ toast('No tenés permiso para modificar clientes','error'); return; }
@@ -570,16 +574,20 @@ async function guardarCliEdit(realId){
   if(!nom){ toast('Poné el nombre','error'); return; }
   var lista=document.getElementById('ce-lista').value;
   var adm=document.getElementById('ce-adm').value;
-  var r=await window.sp('guardarCliente',{ realId:c.realId, nombre:nom, lista:lista, administrador:adm });
+  var email=(document.getElementById('ce-email').value||'').trim();
+  var tel=(document.getElementById('ce-tel').value||'').trim();
+  var r=await window.sp('guardarCliente',{ realId:c.realId, nombre:nom, lista:lista, administrador:adm, email:email, telefono:tel });
   if(!r.ok){ toast('Error: '+r.error,'error'); return; }
-  c.nombre=nom; c.lista=lista; c.administrador=adm; cliEditId=null; toast('Cliente actualizado'); renderClientes();
+  c.nombre=nom; c.lista=lista; c.administrador=adm; c.email=email; c.telefono=tel; cliEditId=null; toast('Cliente actualizado'); renderClientes();
 }
 async function crearClienteUI(){
   if(!puedeEditarCli()){ toast('No tenés permiso para modificar clientes','error'); return; }
   var nom=(document.getElementById('nc-nom').value||'').trim(); if(!nom){ toast('Poné el nombre','error'); return; }
-  var r=await window.sp('guardarCliente',{ nombre:nom, lista:document.getElementById('nc-lista').value, administrador:document.getElementById('nc-adm').value });
+  var r=await window.sp('guardarCliente',{ nombre:nom, lista:document.getElementById('nc-lista').value, administrador:document.getElementById('nc-adm').value,
+    email:(document.getElementById('nc-email').value||'').trim(), telefono:(document.getElementById('nc-tel').value||'').trim() });
   if(!r.ok){ toast('Error: '+r.error,'error'); return; }
   toast('Cliente agregado'); document.getElementById('nc-nom').value='';
+  document.getElementById('nc-email').value=''; document.getElementById('nc-tel').value='';
   var rc=await window.sf('getClientes'); if(rc.ok) CLIENTES=rc.clientes||[]; renderClientes();
 }
 async function borrarCli(realId,nombre){

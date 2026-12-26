@@ -90,9 +90,9 @@
     },
 
     getClientes: async function(){
-      var res = await sb.from('clientes').select('id,legacy_id,nombre,activo,lista:listas_precio(nombre),adm:sucursales(nombre)');
+      var res = await sb.from('clientes').select('id,legacy_id,nombre,activo,email,telefono,lista:listas_precio(nombre),adm:sucursales(nombre)');
       if(res.error) throw res.error;
-      return {ok:true, clientes:(res.data||[]).filter(function(c){ return c.activo!==false; }).map(function(c){ return { id:(c.legacy_id||String(c.id)), realId:c.id, nombre:c.nombre, lista:c.lista?c.lista.nombre:'', administrador:c.adm?c.adm.nombre:'' }; })};
+      return {ok:true, clientes:(res.data||[]).filter(function(c){ return c.activo!==false; }).map(function(c){ return { id:(c.legacy_id||String(c.id)), realId:c.id, nombre:c.nombre, lista:c.lista?c.lista.nombre:'', administrador:c.adm?c.adm.nombre:'', email:(c.email||''), telefono:(c.telefono||'') }; })};
     },
 
     getListas: async function(){
@@ -948,6 +948,8 @@
       var lm=await listaIdMap(); var sm=await sucIdMap();
       var payload={ nombre:nombre, lista_id:(p.lista?(lm[p.lista]||null):null), administrador_suc_id:(p.administrador?(sm[p.administrador]||null):null) };
       if(p.activo!=null) payload.activo=!!p.activo;
+      if(p.email!==undefined)    payload.email=(String(p.email||'').trim()||null);
+      if(p.telefono!==undefined) payload.telefono=(String(p.telefono||'').trim()||null);
       if(p.realId){ var r=await sb.from('clientes').update(payload).eq('id',p.realId); if(r.error) throw r.error; return {ok:true, id:p.realId}; }
       var ins=await sb.from('clientes').insert(payload).select('id').single(); if(ins.error) throw ins.error; return {ok:true, id:ins.data.id};
     },
