@@ -74,10 +74,10 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script>window.APP_BUILD='2026-12-26.2';</script>
-<script src="sb-api.js?v=2026-12-26.2"></script>
-<script src="auth-guard.js?v=2026-12-26.2"></script>
-<script src="nav.js?v=2026-12-26.2"></script>
+<script>window.APP_BUILD='2026-12-29.1';</script>
+<script src="sb-api.js?v=2026-12-29.1"></script>
+<script src="auth-guard.js?v=2026-12-29.1"></script>
+<script src="nav.js?v=2026-12-29.1"></script>
 <script>
 var sb=window.sbClient;
 var SUCS=[], SUCID={}, ARANCELES={}, TX=[];
@@ -96,7 +96,7 @@ function kpi(lbl,val,sub){ return '<div class="kpi"><div class="k-lbl">'+lbl+'</
 document.getElementById('login-form').addEventListener('submit', async function(e){
   e.preventDefault(); var btn=document.getElementById('li-btn'), err=document.getElementById('li-err'); err.textContent=''; btn.disabled=true; btn.textContent='Entrando…';
   var r=await sb.auth.signInWithPassword({ email:document.getElementById('li-email').value.trim(), password:document.getElementById('li-pass').value });
-  btn.disabled=false; btn.textContent='Entrar'; if(r.error){ err.textContent='No se pudo entrar: '+r.error.message; return; } iniciar();
+  btn.disabled=false; btn.textContent='Entrar'; if(r.error){ err.textContent=window.msgLogin(r.error,(document.getElementById('li-email').value||'').trim()); return; } iniciar();
 });
 document.getElementById('btn-salir').addEventListener('click', async function(){ await sb.auth.signOut(); location.reload(); });
 (async function(){ var s=await sb.auth.getSession(); if(s.data && s.data.session) iniciar(); })();

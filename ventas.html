@@ -315,10 +315,10 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script>window.APP_BUILD='2026-12-26.2';</script>
-<script src="sb-api.js?v=2026-12-26.2"></script>
-<script src="auth-guard.js?v=2026-12-26.2"></script>
-<script src="nav.js?v=2026-12-26.2"></script>
+<script>window.APP_BUILD='2026-12-29.1';</script>
+<script src="sb-api.js?v=2026-12-29.1"></script>
+<script src="auth-guard.js?v=2026-12-29.1"></script>
+<script src="nav.js?v=2026-12-29.1"></script>
 <script>
 // Celular: Ventas queda en modo "solo consulta" (ver historial). No se puede vender desde el cel.
 (function(){ try{ if(window.matchMedia('(max-width:760px),(hover:none) and (pointer:coarse)').matches){ (document.body||document.documentElement).classList.add('solo-hist'); } }catch(e){} })();
@@ -354,7 +354,7 @@ document.getElementById('login-form').addEventListener('submit', async function(
   err.textContent=''; btn.disabled=true; btn.textContent='Entrando…';
   var r=await sb.auth.signInWithPassword({ email:document.getElementById('li-email').value.trim(), password:document.getElementById('li-pass').value });
   btn.disabled=false; btn.textContent='Entrar';
-  if(r.error){ err.textContent='No se pudo entrar: '+r.error.message; return; }
+  if(r.error){ err.textContent=window.msgLogin(r.error,(document.getElementById('li-email').value||'').trim()); return; }
   iniciar();
 });
 document.getElementById('btn-salir').addEventListener('click', async function(){ await sb.auth.signOut(); location.reload(); });

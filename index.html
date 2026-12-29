@@ -103,10 +103,10 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-<script>window.APP_BUILD='2026-12-26.2';</script>
-<script src="sb-api.js?v=2026-12-26.2"></script>
-<script src="auth-guard.js?v=2026-12-26.2"></script>
-<script src="nav.js?v=2026-12-26.2"></script>
+<script>window.APP_BUILD='2026-12-29.1';</script>
+<script src="sb-api.js?v=2026-12-29.1"></script>
+<script src="auth-guard.js?v=2026-12-29.1"></script>
+<script src="nav.js?v=2026-12-29.1"></script>
 <script>
 // ---- Config Supabase (URL + anon key = públicas, van en el cliente) ----
 const SUPABASE_URL = 'https://wnrnnecqauzqvdopyuyr.supabase.co';
@@ -134,7 +134,7 @@ document.getElementById('login-form').addEventListener('submit', async (e)=>{
     password: document.getElementById('li-pass').value
   });
   btn.disabled=false; btn.textContent='Entrar';
-  if(error){ err.textContent = 'No se pudo entrar: '+error.message; return; }
+  if(error){ err.textContent = window.msgLogin(error,(document.getElementById('li-email').value||'').trim()); return; }
   iniciar();
 });
 document.getElementById('btn-salir').addEventListener('click', async ()=>{ await sb.auth.signOut(); location.reload(); });

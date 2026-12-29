@@ -47,6 +47,27 @@
   })();
   window.sbClient = sb;
 
+  // --- Mensaje de error de login legible para el operador -----------------
+  // Distingue los casos que importan en la caja: demasiados intentos (límite
+  // temporal de Supabase, HTTP 429), cuenta sin confirmar y credenciales
+  // incorrectas. Para lo demás, deja el mensaje crudo. Lo usan todas las
+  // pantallas de login en lugar de mostrar 'No se pudo entrar: '+error.message.
+  window.msgLogin = function(err, usuario){
+    var m = (err && (err.message||''))+'';
+    var st = (err && (err.status||err.statusCode))||0;
+    var u  = (usuario||'').trim();
+    if(st===429 || /rate limit|too many|security purposes|request this after/i.test(m)){
+      return 'Demasiados intentos. Esperá 1 o 2 minutos y volvé a probar (no es la clave).';
+    }
+    if(/not confirmed/i.test(m)){
+      return 'La cuenta no está confirmada. Avisale al administrador.';
+    }
+    if(/invalid login|invalid credentials|incorrect|Usuario o contrase/i.test(m)){
+      return 'Usuario o contraseña incorrectos'+(u?(' — usuario: '+u):'');
+    }
+    return 'No se pudo entrar: '+m;
+  };
+
   function hoyISO(){ return new Date().toLocaleDateString('en-CA',{timeZone:'America/Argentina/Buenos_Aires'}); }
   // Bordes de un rango de días en hora de Argentina (las fechas se guardan en UTC):
   // convierte 'YYYY-MM-DD' al instante correcto para comparar contra timestamptz.
