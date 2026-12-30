@@ -103,10 +103,10 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-<script>window.APP_BUILD='2026-12-29.1';</script>
-<script src="sb-api.js?v=2026-12-29.1"></script>
-<script src="auth-guard.js?v=2026-12-29.1"></script>
-<script src="nav.js?v=2026-12-29.1"></script>
+<script>window.APP_BUILD='2026-12-30.1';</script>
+<script src="sb-api.js?v=2026-12-30.1"></script>
+<script src="auth-guard.js?v=2026-12-30.1"></script>
+<script src="nav.js?v=2026-12-30.1"></script>
 <script>
 // ---- Config Supabase (URL + anon key = públicas, van en el cliente) ----
 const SUPABASE_URL = 'https://wnrnnecqauzqvdopyuyr.supabase.co';
@@ -202,7 +202,7 @@ function aggCombinado(){
   return out;
 }
 // Total (ajustado) de un año sobre los MESES elegidos
-function totalAnio(agg,y){ let monto=0,clientes=0,mayorista=0; mesesSel().forEach(m=>{ const c=agg[y]&&agg[y][m]; if(c){ const f=factor(Number(y),m); monto+=montoDe(c)*f; mayorista+=(selFP.has('ctacte')?(c.mayorista||0):0)*f; clientes+=c.clientes; } }); return {monto:Math.round(monto),clientes,mayorista:Math.round(mayorista)}; }
+function totalAnio(agg,y){ let monto=0,clientes=0,mayorista=0,nominal=0; mesesSel().forEach(m=>{ const c=agg[y]&&agg[y][m]; if(c){ const f=factor(Number(y),m); monto+=montoDe(c)*f; mayorista+=(selFP.has('ctacte')?(c.mayorista||0):0)*f; clientes+=c.clientes; nominal+=montoDe(c); } }); return {monto:Math.round(monto),clientes,mayorista:Math.round(mayorista),nominal:Math.round(nominal)}; }
 function pctTxt(a,b){ if(!(b>0)) return '—'; const p=(a-b)/b*100; const col=p>=0?'#2E7D4F':'#c0392b'; const s=p>=0?'▲':'▼'; return '<span style="color:'+col+';font-weight:700">'+s+' '+Math.abs(p).toFixed(1)+'%</span>'; }
 
 // Charts: eje X = meses elegidos; una serie por año elegido; suma de locales elegidos
@@ -261,14 +261,14 @@ function render(){
   // Tabla comparativa por año (sobre meses + locales elegidos)
   let filas='', prev=null;
   anios.forEach(y=>{ const t=totalAnio(agg,y); const tk=t.clientes>0?(t.monto-(t.mayorista||0))/t.clientes:0;
-    filas+='<tr><td><b>'+y+'</b></td><td>'+fmt$(t.monto)+'</td><td>'+t.clientes.toLocaleString('es-AR')+'</td><td>'+(t.clientes>0?fmt$(tk):'—')+'</td><td>'+(prev?pctTxt(t.monto,prev.monto):'—')+'</td></tr>';
+    filas+='<tr><td><b>'+y+'</b></td><td>'+fmt$(t.monto)+'</td><td>'+t.clientes.toLocaleString('es-AR')+'</td><td>'+(t.clientes>0?fmt$(tk):'—')+'</td><td>'+(prev?pctTxt(t.monto,prev.monto):'—')+'</td><td style="color:#8891a3">'+fmt$(t.nominal)+'</td></tr>';
     prev=t;
   });
   const lblMeses = selMes.size<12 ? ('meses: '+mesesSel().map(m=>MESES[m-1]).join(', ')) : 'año completo';
   const lblFP = selFP.size<4 ? (' · '+FORMAS.filter(f=>selFP.has(f[0])).map(f=>f[1]).join('+')) : '';
   const tabla=
     '<div class="cardg" style="margin-bottom:16px;"><h4>Comparativo por año · '+lblMeses+lblFP+'</h4>'+
-    '<div style="overflow-x:auto"><table class="cmp-tabla"><thead><tr><th>Año</th><th>Ventas (ajust.)</th><th>Clientes</th><th>Ticket prom.<br><small style="font-weight:400;text-transform:none;letter-spacing:0">sin mayorista</small></th><th>Δ Ventas vs año previo</th></tr></thead><tbody>'+filas+'</tbody></table></div>'+
+    '<div style="overflow-x:auto"><table class="cmp-tabla"><thead><tr><th>Año</th><th>Ventas (ajust.)</th><th>Clientes</th><th>Ticket prom.<br><small style="font-weight:400;text-transform:none;letter-spacing:0">sin mayorista</small></th><th>Δ Ventas vs año previo</th><th>Ventas sin ajustar<br><small style="font-weight:400;text-transform:none;letter-spacing:0">nominal</small></th></tr></thead><tbody>'+filas+'</tbody></table></div>'+
     '<div class="cmp-b">Locales sumados: '+[...selLoc].sort().join(', ')+'</div></div>';
   main.innerHTML=
     tabla+
